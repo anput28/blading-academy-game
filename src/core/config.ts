@@ -1,0 +1,10 @@
+/** Frequenza della simulazione: logica di gioco e fisica avanzano a passi fissi di 1/60 s. */
+export const SIMULATION_HZ = 60;
+export const FIXED_DT = 1 / SIMULATION_HZ;
+
+/**
+ * Passi massimi recuperabili in un singolo frame. Se il browser rallenta
+ * (o la scheda torna in primo piano), la simulazione rallenta invece di
+ * "esplodere" cercando di recuperare tutto il tempo perso.
+ */
+export const MAX_STEPS_PER_FRAME = 4;

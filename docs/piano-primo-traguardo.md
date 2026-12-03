@@ -1,0 +1,36 @@
+# Piano del primo traguardo
+
+- **Stato:** Approvato
+- **Data:** 2026-12-03
+
+## Obiettivo
+
+Un prototipo giocabile nel browser con:
+- **un personaggio:** l'avatar di Angelo;
+- **un paio di pattini**;
+- **un grind:** il Soul;
+- **un luogo:** il **Tombstoned Skatepark di Bari**.
+
+La priorità è una **fisica di pattinata convincente**. Non sono previsti punteggi, livelli o sblocchi.
+
+## Decisioni
+
+| Tema | Decisione |
+|---|---|
+| Realismo della fisica | Si parte da **"arcade realistico"**. Ogni tolleranza è un **parametro di configurazione** (distanza di aggancio, angolo massimo di atterraggio, difficoltà dell'equilibrio, attrito…). Le modalità Facile e Pro di `input_system.md` saranno insiemi diversi degli stessi parametri. |
+| Pannello di debug | In sviluppo, cursori per modificare i parametri a gioco avviato, senza ricompilare. |
+| Dispositivi di input | Nel primo traguardo solo **tastiera e gamepad**. Il touch arriva dopo. Lo strato di input usa fin da subito azioni astratte (vedi `input_system.md`). |
+| Playtest | Angelo prova ogni versione intermedia. 2-3 compagni di livelli diversi provano le fasi chiave. Ogni versione viene pubblicata su GitHub Pages e accompagnata da una breve scheda di feedback. |
+
+## Fasi
+
+| Fase | Contenuto | Criterio di completamento |
+|---|---|---|
+| **0. Setup** | Repository, Vite + Babylon + Havok, game loop a passo fisso, input da tastiera e gamepad, deploy su GitHub Pages, licenze | Una scena si apre dal link di GitHub Pages e un oggetto si muove con tastiera e gamepad |
+| **1. Pipeline asset** | Un oggetto di prova creato in Blender (rampa + rail marcato come superficie da grind) → GLB → caricato nel gioco | Il gioco riconosce automaticamente collisioni e curve di grind dal file |
+| **2. Pattinata** | Skatepark con forme semplici: spinta, curve, frenata, rampe, quarter, salto, atterraggio, caduta. Camera in terza persona e pannello di debug | Angelo e i tester trovano la pattinata convincente |
+| **3. Grind Soul** | Aggancio alla curva, equilibrio, uscita con salto, caduta, nome del trick a schermo | Un Soul si esegue in modo affidabile su rail (metallo) e ledge (cemento) |
+| **4. Asset veri** | Tombstoned Skatepark, avatar di Angelo, un paio di pattini, animazioni | Lo skatepark finto è sostituito e le prestazioni restano a 60 fps |
+| **5. Rifinitura** | Suoni, HUD minimo, menu essenziale | Il prototipo è pubblicato e i compagni lo possono provare |
+
+La raccolta del materiale per gli asset (foto, misure, video dei trick) procede **in parallelo** a partire dalla fase 2. Per lo skatepark vedi [checklist-rilievo-skatepark.md](checklist-rilievo-skatepark.md).

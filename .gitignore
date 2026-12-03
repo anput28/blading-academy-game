@@ -1,0 +1,15 @@
+# Dipendenze e build
+node_modules/
+dist/
+
+# Materiale sorgente degli asset: solo in locale (ADR 0002)
+assets-src/*
+!assets-src/README.md
+
+# Sistema ed editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
