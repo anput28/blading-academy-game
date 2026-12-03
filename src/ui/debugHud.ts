@@ -24,7 +24,7 @@ export class DebugHud {
       `Gamepad: ${this.input.gamepad.activeId ?? "nessuno"}`,
       `Direzione: x ${frame.move.x.toFixed(2)}  y ${frame.move.y.toFixed(2)}`,
       `Pulsanti: ${held.length ? held.join(", ") : "-"}`,
-      import.meta.env.DEV ? "F2: Inspector" : "",
+      import.meta.env.DEV ? "F2: Inspector   F3: debug livello" : "F3: debug livello",
     ].join("\n");
   }
 }

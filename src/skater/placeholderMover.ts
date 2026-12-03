@@ -4,32 +4,38 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { PhysicsAggregate } from "@babylonjs/core/Physics/v2/physicsAggregate";
-import { PhysicsMotionType, PhysicsShapeType } from "@babylonjs/core/Physics/v2/IPhysicsEnginePlugin";
+import { PhysicsRaycastResult } from "@babylonjs/core/Physics/physicsRaycastResult";
+import type { PhysicsEngine } from "@babylonjs/core/Physics/v2/physicsEngine";
 import type { InputFrame } from "../input/actions";
+import type { Spawn } from "../world/level";
 
 const SPEED = 6; // m/s
 const HEIGHT = 1.8;
+/** Da quanto sopra la capsula parte il raggio che cerca il terreno. */
+const PROBE_UP = 2;
+const PROBE_DOWN = 30;
 
 /**
- * Segnaposto della fase 0: una capsula che si muove con l'input, relativa alla camera.
- * Serve solo a verificare input, passo fisso e fisica. Nella fase 2 viene sostituita
+ * Segnaposto delle fasi 0-1: una capsula che si muove con l'input, relativa alla camera,
+ * e si appoggia sulle collisioni del livello lanciando un raggio verso il basso.
+ * Serve solo a verificare input, passo fisso e livello. Nella fase 2 viene sostituita
  * dal controller dello skater (macchina a stati rolling / airborne / grinding / bailing).
  */
 export class PlaceholderMover {
   readonly mesh: Mesh;
+  private readonly hit = new PhysicsRaycastResult();
 
-  constructor(scene: Scene) {
+  constructor(
+    private readonly scene: Scene,
+    spawn: Spawn,
+  ) {
     this.mesh = MeshBuilder.CreateCapsule("player", { height: HEIGHT, radius: 0.3 }, scene);
-    this.mesh.position.set(0, HEIGHT / 2, 0);
     const mat = new StandardMaterial("player-mat", scene);
     mat.diffuseColor = new Color3(0.2, 0.45, 0.9);
     this.mesh.material = mat;
-
-    // Corpo "animated": lo muoviamo noi, ma spinge comunque gli oggetti dinamici.
-    const aggregate = new PhysicsAggregate(this.mesh, PhysicsShapeType.CAPSULE, { mass: 0 }, scene);
-    aggregate.body.setMotionType(PhysicsMotionType.ANIMATED);
-    aggregate.body.disablePreStep = false; // il corpo fisico segue la posizione della mesh
+    this.mesh.position.copyFrom(spawn.position).addInPlaceFromFloats(0, HEIGHT / 2, 0);
+    this.mesh.rotation.y = Math.atan2(spawn.forward.x, spawn.forward.z);
+    this.snapToGround();
   }
 
   /**
@@ -41,6 +47,17 @@ export class PlaceholderMover {
     this.mesh.position.addInPlace(velocity.scaleInPlace(dt));
     if (velocity.lengthSquared() > 1e-6) {
       this.mesh.rotation.y = Math.atan2(velocity.x, velocity.z);
+    }
+    this.snapToGround();
+  }
+
+  private snapToGround(): void {
+    const engine = this.scene.getPhysicsEngine() as PhysicsEngine | null; // fisica v2 (Havok)
+    if (!engine) return;
+    const feet = this.mesh.position.subtractFromFloats(0, HEIGHT / 2, 0);
+    engine.raycastToRef(feet.add(new Vector3(0, PROBE_UP, 0)), feet.subtract(new Vector3(0, PROBE_DOWN, 0)), this.hit);
+    if (this.hit.hasHit) {
+      this.mesh.position.y = this.hit.hitPointWorld.y + HEIGHT / 2;
     }
   }
 }

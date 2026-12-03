@@ -1,0 +1,98 @@
+/**
+ * Pipeline degli asset (ADR 0004): per ogni GLB esportato in `assets-src/<categoria>/<nome>/export/`
+ * controlla le convenzioni, ottimizza e scrive il risultato in `public/assets/`.
+ *
+ *   assets-src/locations/test-park/export/test-park.glb
+ *     → public/assets/locations/test-park/test-park.glb
+ *
+ * Uso: npm run assets
+ */
+import { readdir, mkdir, stat } from "node:fs/promises";
+import path from "node:path";
+import { NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { dedup, meshopt, prune, textureCompress } from "@gltf-transform/functions";
+import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import sharp from "sharp";
+import { LOCATION_BUDGET, validateDocument } from "./validate.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "../..");
+const SOURCE_DIR = path.join(ROOT, "assets-src");
+const OUTPUT_DIR = path.join(ROOT, "public", "assets");
+
+async function findExports(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const found: string[] = [];
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...(await findExports(full)));
+    else if (entry.name.endsWith(".glb") && path.basename(dir) === "export") found.push(full);
+  }
+  return found;
+}
+
+/** assets-src/<categoria>/<nome>/export/<file>.glb → public/assets/<categoria>/<nome>/<file>.glb */
+function outputPathFor(source: string): string {
+  const relative = path.relative(SOURCE_DIR, source).split(path.sep).filter((part) => part !== "export");
+  return path.join(OUTPUT_DIR, ...relative);
+}
+
+const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+
+async function main(): Promise<void> {
+  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+  // L'encoder serve a scrivere i file compressi, il decoder a rileggerli.
+  const io = new NodeIO()
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
+  const sources = await findExports(SOURCE_DIR);
+  if (sources.length === 0) {
+    console.log("Nessun file trovato in assets-src/**/export/*.glb");
+    return;
+  }
+
+  let failed = 0;
+  for (const source of sources) {
+    const label = path.relative(ROOT, source);
+    const isLocation = path.relative(SOURCE_DIR, source).split(path.sep)[0] === "locations";
+    const doc = await io.read(source);
+
+    const { errors, triangles } = validateDocument(doc, { isLocation });
+    if (errors.length > 0) {
+      failed++;
+      console.error(`✗ ${label}`);
+      for (const error of errors) console.error(`    - ${error}`);
+      continue;
+    }
+
+    await doc.transform(
+      dedup(),
+      // keepLeaves: gli Empty SPAWN_ non hanno mesh ma vanno conservati.
+      prune({ keepLeaves: true, keepExtras: true }),
+      // Quantizzazione + compressione meshopt (EXT_meshopt_compression): decodificata
+      // nel browser dal decoder servito in locale (src/core/meshopt.ts).
+      meshopt({ encoder: MeshoptEncoder, level: "high" }),
+      textureCompress({ encoder: sharp, targetFormat: "webp" }),
+    );
+
+    const output = outputPathFor(source);
+    await mkdir(path.dirname(output), { recursive: true });
+    await io.write(output, doc);
+
+    const before = (await stat(source)).size;
+    const after = (await stat(output)).size;
+    const overBudget = isLocation && after > LOCATION_BUDGET.maxFileBytes;
+    console.log(`${overBudget ? "!" : "✓"} ${label} → ${path.relative(ROOT, output)}  ${kb(before)} → ${kb(after)}, ${triangles} triangoli`);
+    if (overBudget) {
+      failed++;
+      console.error(`    - il file supera il limite di ${kb(LOCATION_BUDGET.maxFileBytes)}`);
+    }
+  }
+
+  if (failed > 0) {
+    console.error(`\n${failed} file con errori: correggili in Blender e riesporta.`);
+    process.exitCode = 1;
+  }
+}
+
+await main();

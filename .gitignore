@@ -13,3 +13,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Copiati dai pacchetti npm da scripts/copy-vendor.ts
+public/vendor/

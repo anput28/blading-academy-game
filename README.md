@@ -18,6 +18,7 @@ npm run dev
 | `npm run typecheck` | Controllo dei tipi TypeScript |
 | `npm run build` | Build di produzione in `dist/` |
 | `npm run preview` | Serve la build di produzione in locale |
+| `npm run assets` | Controlla e ottimizza i GLB esportati da Blender (vedi sotto) |
 
 Il deploy su GitHub Pages avviene in automatico a ogni push sul branch `main` (vedi `.github/workflows/deploy.yml`).
 
@@ -34,8 +35,25 @@ Il deploy su GitHub Pages avviene in automatico a ogni push sul branch `main` (v
 | Stile | L | LB / L1 |
 | Camera | Trascina con il mouse, rotellina per lo zoom | |
 | Inspector (solo sviluppo) | F2 | |
+| Debug livello: collisioni, linee di grind, partenza | F3 | |
 
 Lo schema completo è in [docs/input_system.md](docs/input_system.md).
+
+## Pipeline degli asset
+
+Le convenzioni per Blender (prefissi `COL_`, `GRIND_`, `SPAWN_` e proprietà `surface`/`kind`) sono descritte in [ADR 0004](docs/adr/0004-convenzioni-asset-e-pipeline.md).
+
+1. Esporta da Blender con le impostazioni della pipeline:
+   ```bash
+   blender -b assets-src/locations/<luogo>/<luogo>.blend --python scripts/blender/export.py
+   ```
+   Il file viene scritto in `assets-src/locations/<luogo>/export/<luogo>.glb`.
+2. Controlla e ottimizza: `npm run assets` → `public/assets/locations/<luogo>/<luogo>.glb`.
+
+Lo skatepark di prova si rigenera da zero con:
+```bash
+blender -b --factory-startup --python scripts/blender/build_test_park.py -- assets-src/locations/test-park
+```
 
 ## Struttura
 
@@ -44,12 +62,14 @@ docs/           game design, sistema di input, decisioni architetturali (adr/), 
 assets-src/     materiale sorgente degli asset, solo in locale (non versionato)
 public/assets/  asset finali caricati dal gioco (GLB, texture, audio)
 content/        dati dei contenuti: personaggi, pattini, luoghi, trick (JSON)
-scripts/        pipeline degli asset
+scripts/
+  blender/      esportazione da Blender e park di prova
+  assets/       controllo e ottimizzazione dei GLB
 src/
   core/         engine, game loop a passo fisso, fisica
   input/        azioni astratte e sorgenti (tastiera, gamepad)
   skater/       controllo dello skater
-  world/        caricamento e costruzione dei luoghi
+  world/        convenzioni degli asset, caricamento dei luoghi, debug
   ui/           HUD e menu
 ```
 
