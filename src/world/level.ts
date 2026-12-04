@@ -7,7 +7,6 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { PhysicsAggregate } from "@babylonjs/core/Physics/v2/physicsAggregate";
 import { PhysicsShapeType } from "@babylonjs/core/Physics/v2/IPhysicsEnginePlugin";
-import "@babylonjs/loaders/glTF"; // registra il loader glTF/GLB e le sue estensioni
 import { type GrindKind, type Surface, isGrindKind, isSurface, roleOf } from "./conventions";
 import { buildPolylines } from "./polylines";
 

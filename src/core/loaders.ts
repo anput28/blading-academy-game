@@ -1,4 +1,15 @@
 import { MeshoptCompression } from "@babylonjs/core/Meshes/Compression/meshoptCompression";
+import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
+
+/**
+ * Registra i loader di Babylon (glTF/GLB compreso) in modalità dinamica: il codice di ogni
+ * loader e di ogni estensione glTF viene scaricato solo quando un file lo usa davvero.
+ * Importare "@babylonjs/loaders/glTF" invece includerebbe nel bundle tutte le estensioni
+ * (interattività, audio, gaussian splatting…), raddoppiando il JavaScript iniziale.
+ */
+export function registerLoaders(): void {
+  registerBuiltInLoaders();
+}
 
 /**
  * Babylon decodifica i GLB compressi con meshopt caricando il decoder come script.

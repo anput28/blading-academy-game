@@ -6,6 +6,13 @@ dist/
 assets-src/*
 !assets-src/README.md
 
+# Python (script di Blender)
+__pycache__/
+*.pyc
+
+# Backup automatici di Blender
+*.blend1
+
 # Sistema ed editor
 .DS_Store
 Thumbs.db

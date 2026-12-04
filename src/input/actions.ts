@@ -1,5 +1,5 @@
 /**
- * Azioni astratte del gioco (vedi docs/input_system.md).
+ * Azioni astratte del gioco (vedi docs/input-system.md).
  * Il gioco ragiona solo in termini di azioni, mai di tasti o pulsanti fisici:
  * tastiera, gamepad e (in futuro) touch sono solo sorgenti diverse delle stesse azioni.
  */

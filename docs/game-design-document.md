@@ -50,10 +50,10 @@ _Il riferimento deve essere il pattinaggio aggressive reale, in quanto il gioco 
 _Una partita non ha una durata definita. L'utente può selezionare qualsiasi personaggio prima della partita. Ogni personaggio usato dall'utente avrà un livello, quindi i punti accumulati durante il gioco non sono legati all'utente che gioca, ma al personaggio con cui l'utente gioca. All'inizio sono disponibili solo alcuni modelli di pattini e pochi grind. Man mano che l'utente guadagna punti e sele di livello sblocca pattini e grind. Il sistema di livelli, permette di accumulare punti ad ogni grind eseguito bene. Ci saranno N livelli sbloccabili al raggiungimento di un certo numero di punti sempre crescente. Quando si raggiunge un nuovo il livello si sbloccano grind e/o pattini nuovi._
 
 ### 3.2 Azioni del giocatore
-_Tutto quello che il giocatore può fare è descritto specificamente nel file [input_system.md](./input_system.md)._
+_Tutto quello che il giocatore può fare è descritto specificamente nel file [input-system.md](./input-system.md)._
 
 ### 3.3 Controlli
-_Il sistema di controlli e combinazioni di comandi è descritto specificamente nel file [input_system.md](./input_system.md)._
+_Il sistema di controlli e combinazioni di comandi è descritto specificamente nel file [input-system.md](./input-system.md)._
 
 ### 3.4 Ciclo di gioco
 _pattina → fai grind → accumula punti → raggiungi un nuovo livello → sblocchi grind e pattini → riprovi._

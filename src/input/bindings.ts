@@ -2,7 +2,7 @@ import type { ButtonAction } from "./actions";
 
 /**
  * Mappature dei dispositivi (vedi tabella "Schema comandi per piattaforma"
- * in docs/input_system.md). Sono dati: per cambiare un comando si modifica solo questo file.
+ * in docs/input-system.md). Sono dati: per cambiare un comando si modifica solo questo file.
  */
 
 /** Tastiera: si usa `KeyboardEvent.code`, indipendente dal layout (QWERTY, AZERTY…). */

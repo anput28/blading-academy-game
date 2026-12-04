@@ -4,7 +4,7 @@ Simulatore di pattinaggio aggressive nel browser, ambientato in luoghi reali del
 
 ## Avvio in locale
 
-Requisiti: Node.js 22 o superiore.
+Requisiti: Node.js 24 o superiore (gli script in `scripts/` sono TypeScript eseguito direttamente da Node).
 
 ```bash
 npm install
@@ -37,7 +37,7 @@ Il deploy su GitHub Pages avviene in automatico a ogni push sul branch `main` (v
 | Inspector (solo sviluppo) | F2 | |
 | Debug livello: collisioni, linee di grind, partenza | F3 | |
 
-Lo schema completo è in [docs/input_system.md](docs/input_system.md).
+Lo schema completo è in [docs/input-system.md](docs/input-system.md).
 
 ## Pipeline degli asset
 
@@ -75,9 +75,10 @@ src/
 
 ## Documentazione
 
-- [Game design document](docs/game_design_document.md)
-- [Sistema di input](docs/input_system.md)
+- [Game design document](docs/game-design-document.md)
+- [Sistema di input](docs/input-system.md)
 - [Piano del primo traguardo](docs/piano-primo-traguardo.md)
+- [Materiale di riferimento per gli skatepark](docs/riferimenti-skatepark.md)
 - [Decisioni architetturali](docs/adr/)
 
 ## Licenze

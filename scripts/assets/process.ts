@@ -70,7 +70,7 @@ async function main(): Promise<void> {
       // keepLeaves: gli Empty SPAWN_ non hanno mesh ma vanno conservati.
       prune({ keepLeaves: true, keepExtras: true }),
       // Quantizzazione + compressione meshopt (EXT_meshopt_compression): decodificata
-      // nel browser dal decoder servito in locale (src/core/meshopt.ts).
+      // nel browser dal decoder servito in locale (src/core/loaders.ts).
       meshopt({ encoder: MeshoptEncoder, level: "high" }),
       textureCompress({ encoder: sharp, targetFormat: "webp" }),
     );

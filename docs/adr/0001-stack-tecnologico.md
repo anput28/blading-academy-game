@@ -6,7 +6,7 @@
 
 ## Contesto
 
-Il gioco è un simulatore 3D in terza persona di pattinaggio aggressive, da eseguire nei browser moderni e da pubblicare su itch.io o GitHub Pages (vedi `game_design_document.md`). Servono: fisica per il movimento su rampe, bowl e grind; animazioni dello skater con blending tra stati e condivise tra personaggi; audio legato alle superfici; buone prestazioni; una code base manutenibile nel tempo.
+Il gioco è un simulatore 3D in terza persona di pattinaggio aggressive, da eseguire nei browser moderni e da pubblicare su itch.io o GitHub Pages (vedi `game-design-document.md`). Servono: fisica per il movimento su rampe, bowl e grind; animazioni dello skater con blending tra stati e condivise tra personaggi; audio legato alle superfici; buone prestazioni; una code base manutenibile nel tempo.
 
 ## Opzioni valutate
 

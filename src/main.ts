@@ -1,11 +1,12 @@
 import { createEngine } from "./core/engine";
 import { Game } from "./core/Game";
-import { configureMeshoptDecoder } from "./core/meshopt";
+import { configureMeshoptDecoder, registerLoaders } from "./core/loaders";
 
 async function main(): Promise<void> {
   const canvas = document.getElementById("game-canvas") as HTMLCanvasElement;
   const hud = document.getElementById("hud") as HTMLElement;
 
+  registerLoaders();
   configureMeshoptDecoder();
   const engine = createEngine(canvas);
   const game = await Game.create(engine, hud);
