@@ -28,7 +28,7 @@ La priorità è una **fisica di pattinata convincente**. Non sono previsti punte
 |---|---|---|---|
 | **0. Setup** | Repository, Vite + Babylon + Havok, game loop a passo fisso, input da tastiera e gamepad, deploy su GitHub Pages, licenze | Una scena si apre dal link di GitHub Pages e un oggetto si muove con tastiera e gamepad | ✅ Completata (gamepad ancora da provare) |
 | **1. Pipeline asset** | Un oggetto di prova creato in Blender (rampa + rail marcato come superficie da grind) → GLB → caricato nel gioco | Il gioco riconosce automaticamente collisioni e curve di grind dal file | ✅ Completata |
-| **2. Pattinata** | Nello skatepark di prova (fase 1): spinta, curve, frenata, rampe, quarter, salto, atterraggio, caduta. Camera in terza persona e pannello di debug | Angelo e i tester trovano la pattinata convincente | Da fare |
+| **2. Pattinata** | Nello skatepark di prova (fase 1): spinta, curve, frenata, rampe, quarter, salto, atterraggio, caduta. Camera in terza persona e pannello di debug | Angelo e i tester trovano la pattinata convincente | 🧪 Implementata, in attesa del playtest |
 | **3. Grind Soul** | Aggancio alla curva, equilibrio, uscita con salto, caduta, nome del trick a schermo | Un Soul si esegue in modo affidabile su rail (metallo) e ledge (cemento) | Da fare |
 | **4. Asset veri** | Tombstoned Skatepark, avatar di Angelo, un paio di pattini, animazioni | Lo skatepark finto è sostituito e le prestazioni restano a 60 fps | Da fare |
 | **5. Rifinitura** | Suoni, HUD minimo, menu essenziale | Il prototipo è pubblicato e i compagni lo possono provare | Da fare |

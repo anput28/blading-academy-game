@@ -1,0 +1,50 @@
+{
+  "movement": {
+    "pushAcceleration": 4,
+    "maxPushSpeed": 7,
+    "maxSpeed": 16,
+    "brakeDeceleration": 6,
+    "rollingFriction": 0.3,
+    "airDrag": 0.008,
+    "turnRateSlow": 170,
+    "turnRateFast": 80,
+    "turnSpeedReference": 10,
+    "grip": 8
+  },
+  "jump": {
+    "minHeight": 0.3,
+    "maxHeight": 0.9,
+    "chargeTime": 0.5,
+    "coyoteTime": 0.12,
+    "bufferTime": 0.15
+  },
+  "air": {
+    "gravityScale": 1,
+    "spinSpeed": 360,
+    "vertAssist": true,
+    "levelingRate": 2
+  },
+  "landing": {
+    "maxTilt": 40,
+    "maxYawError": 35
+  },
+  "bail": {
+    "wallBailSpeed": 4,
+    "duration": 1.5
+  },
+  "collision": {
+    "wheelRadius": 0.12,
+    "bodyRadius": 0.2,
+    "kneeHeight": 0.55,
+    "chestHeight": 1.2,
+    "groundSnap": 0.3,
+    "stepUp": 0.2,
+    "maxTransitionAngle": 50
+  },
+  "camera": {
+    "distance": 5,
+    "height": 2,
+    "lookHeight": 1.2,
+    "lag": 6
+  }
+}
