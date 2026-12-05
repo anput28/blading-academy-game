@@ -8,7 +8,7 @@ import type { ButtonAction } from "../../core/actions";
 /** Tastiera: si usa `KeyboardEvent.code`, indipendente dal layout (QWERTY, AZERTY…). */
 export const KEYBOARD_BUTTONS: Record<ButtonAction, readonly string[]> = {
   jump: ["Space"],
-  soul: ["KeyJ"],
+  soul: ["KeyV"],
   groove: ["KeyK"],
   grab: ["KeyI"],
   page2: ["ShiftLeft", "ShiftRight"],

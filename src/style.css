@@ -24,3 +24,51 @@ body {
   pointer-events: none;
   white-space: pre;
 }
+
+.trick-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  color: #fff;
+  font: 700 28px/1.2 system-ui, sans-serif;
+  text-shadow: 0 2px 4px #000;
+}
+
+.trick-hud[hidden],
+.trick-hud [hidden] {
+  display: none;
+}
+
+.trick-hud__name--failed {
+  color: #f66;
+  text-decoration: line-through;
+}
+
+.trick-hud__balance {
+  position: relative;
+  width: 220px;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #d33 0 15%, #555 15% 85%, #d33 85%);
+  box-shadow: 0 1px 3px #000;
+}
+
+.trick-hud__marker {
+  position: absolute;
+  top: -4px;
+  width: 6px;
+  height: 18px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.trick-hud__marker--danger {
+  background: #fc3;
+}

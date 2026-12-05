@@ -4,6 +4,7 @@ import { FAKIE_MIN_SPEED } from "../constants";
 import { applyFriction, moveOnGround, reduceSpeed } from "../motor";
 import { applyGrip, projectOnPlane, rotateAround, turnRate } from "../skaterMath";
 import type { Skater } from "../Skater";
+import { tryStartGrind } from "./grinding";
 import type { SkaterStateBehavior } from "./types";
 
 /** A terra: spinta, frenata, curve, pendenze, salto caricato (ADR 0005). */
@@ -35,6 +36,13 @@ export const rolling: SkaterStateBehavior = {
     if (s.speed > FAKIE_MIN_SPEED) s.fakie = Vector3.Dot(s.velocity, s.heading) < 0;
 
     applyFriction(s, dt, movement.rollingFriction);
+
+    // Grind chiesto in aria o subito dopo il contatto: vale ancora per il buffer
+    s.sinceLanding += dt;
+    if (s.grindRequest) {
+      if (s.sinceLanding > s.tuning.grind.inputBuffer) s.grindRequest = null;
+      else if (tryStartGrind(s, dt)) return;
+    }
 
     if (chargeAndJump(s, dt, input)) return;
     moveOnGround(s, dt);

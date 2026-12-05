@@ -42,5 +42,19 @@
     "groundSnap": 0.3,
     "stepUp": 0.2,
     "maxTransitionAngle": 50
+  },
+  "grind": {
+    "snapDistance": 0.35,
+    "minSpeed": 1,
+    "stopSpeed": 0.3,
+    "inputBuffer": 0.15
+  },
+  "balance": {
+    "instability": 3,
+    "disturbance": 1.5,
+    "timeGrowth": 0.15,
+    "speedReference": 8,
+    "control": 6,
+    "damping": 1.5
   }
 }

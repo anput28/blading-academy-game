@@ -1,5 +1,8 @@
 import type { SkaterStateName } from "./states/types";
 
+/** Come finisce un grind: salto, fine della curva, stop per velocità troppo bassa, equilibrio perso. */
+export type GrindEndCause = "jump" | "end" | "stall" | "balance";
+
 /** Eventi emessi dallo skater (ADR 0006): li ascoltano HUD, suoni, punteggio, animazioni. */
 export interface SkaterEvents {
   /** Cambio di stato della macchina a stati. */
@@ -9,7 +12,11 @@ export interface SkaterEvents {
   /** Atterraggio riuscito: verso, pulizia (pattini allineati) e velocità dopo il contatto. */
   "skater:land": { stance: "forward" | "fakie"; clean: boolean; speed: number };
   /** Caduta, con la causa. */
-  "skater:bail": { cause: "landing" | "wall" };
+  "skater:bail": { cause: "landing" | "wall" | "balance" };
+  /** Inizio di un grind: nome completo a schermo e varianti dedotte. */
+  "skater:grind-start": { trick: string; base: string; surface: string; fakie: boolean; alleyOop: boolean };
+  /** Fine di un grind: causa, durata (s) e distanza percorsa (m). */
+  "skater:grind-end": { trick: string; cause: GrindEndCause; time: number; distance: number };
   /** Lo skater si è rialzato nell'ultimo punto sicuro. */
   "skater:respawn": Record<string, never>;
 }

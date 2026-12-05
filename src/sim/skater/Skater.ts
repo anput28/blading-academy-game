@@ -3,12 +3,17 @@ import type { InputFrame } from "../../core/actions";
 import { GRAVITY_ACCELERATION } from "../../core/config";
 import { type EventSink, NO_EVENTS } from "../../core/events";
 import type { GameModule } from "../../core/module";
+import { createDefaultSurfaces, type Surfaces } from "../grind/surfaces";
+import { NO_RAILS, type RailNetwork } from "../grind/rails";
+import { seededRandom } from "../grind/random";
+import { directionOf, type Direction, type GrindCatalog, type GrindFamily, loadGrindCatalog } from "../tricks/catalog";
 import type { CollisionWorld } from "./collisionWorld";
 import { KILL_Y, WORLD_UP } from "./constants";
 import type { SkaterEvents } from "./events";
 import { chargedJumpHeight, jumpSpeedForHeight } from "./skaterMath";
 import { airborne } from "./states/airborne";
 import { bailing } from "./states/bailing";
+import { type GrindContact, grinding } from "./states/grinding";
 import { rolling } from "./states/rolling";
 import type { SkaterStateBehavior, SkaterStateName } from "./states/types";
 import type { SkatingTuning } from "./tuning";
@@ -22,9 +27,25 @@ export interface SkaterSpawn {
   forward: Vector3;
 }
 
-/** Stati disponibili. `grinding` arriva nella fase 3 (ADR 0006: un file per stato). */
+/** Dove e come si può fare grind (ADR 0007). Tutto facoltativo: senza, lo skater non trova curve. */
+export interface SkaterGrindSetup {
+  rails?: RailNetwork;
+  catalog?: GrindCatalog;
+  surfaces?: Surfaces;
+  /** Generatore casuale per l'equilibrio: con seme nei test, per ripetibilità. */
+  random?: () => number;
+}
+
+/** Richiesta di grind del giocatore: famiglia, direzione e pagina al momento del tasto. */
+export interface GrindRequest {
+  family: GrindFamily;
+  direction: Direction;
+  page: 1 | 2;
+}
+
+/** Stati disponibili (ADR 0006: un file per stato). */
 const STATES: ReadonlyMap<SkaterStateName, SkaterStateBehavior> = new Map(
-  [rolling, airborne, bailing].map((state) => [state.name, state]),
+  [rolling, airborne, bailing, grinding].map((state) => [state.name, state]),
 );
 
 /**
@@ -62,6 +83,19 @@ export class Skater implements GameModule {
   vertLaunch = false;
   /** Interno: normale dell'ultima superficie lasciata. */
   lastGroundNormal = WORLD_UP.clone();
+  /** Interno: rotazione accumulata con lo spin in questo volo (radianti, positiva a destra). */
+  airSpin = 0;
+  /** Interno: tempo dall'ultimo atterraggio (s), per il buffer del comando di grind. */
+  sinceLanding = Number.POSITIVE_INFINITY;
+  /** Interno: grind chiesto dal giocatore e non ancora eseguito. */
+  grindRequest: GrindRequest | null = null;
+  /** Grind in corso (valido nello stato grinding). */
+  grind: GrindContact | null = null;
+
+  readonly rails: RailNetwork;
+  readonly catalog: GrindCatalog;
+  readonly surfaces: Surfaces;
+  readonly random: () => number;
 
   private current: SkaterStateBehavior = rolling;
   private safePosition: Vector3;
@@ -72,7 +106,12 @@ export class Skater implements GameModule {
     readonly tuning: SkatingTuning,
     spawn: SkaterSpawn,
     readonly events: EventSink<SkaterEvents> = NO_EVENTS,
+    grindSetup: SkaterGrindSetup = {},
   ) {
+    this.rails = grindSetup.rails ?? NO_RAILS;
+    this.catalog = grindSetup.catalog ?? loadGrindCatalog();
+    this.surfaces = grindSetup.surfaces ?? createDefaultSurfaces();
+    this.random = grindSetup.random ?? seededRandom(1);
     this.position = spawn.position.add(WORLD_UP.scale(tuning.collision.wheelRadius));
     this.heading = spawn.forward.clone().normalize();
     this.safePosition = this.position.clone();
@@ -121,8 +160,17 @@ export class Skater implements GameModule {
   // --- Simulazione -----------------------------------------------------------
 
   step(dt: number, input: InputFrame): void {
+    this.readGrindRequest(input);
     this.current.step(this, dt, input);
     if (this.position.y < KILL_Y) this.respawn();
+  }
+
+  /** Il tasto di una famiglia di grind registra la richiesta con la direzione dello stick. */
+  private readGrindRequest(input: InputFrame): void {
+    if (this.state === "grinding") return;
+    const family: GrindFamily | null = input.buttons.soul.pressed ? "soul" : input.buttons.groove.pressed ? "groove" : null;
+    if (!family) return;
+    this.grindRequest = { family, direction: directionOf(input.move), page: input.buttons.page2.down ? 2 : 1 };
   }
 
   // --- Transizioni comuni a più stati ----------------------------------------
@@ -179,6 +227,8 @@ export class Skater implements GameModule {
     this.groundNormal = WORLD_UP.clone();
     this.fakie = false;
     this.bufferTimer = 0;
+    this.grind = null;
+    this.grindRequest = null;
     this.setState("rolling");
     this.events.emit("skater:respawn", {});
   }

@@ -7,11 +7,15 @@ import { HavokCollisionWorld } from "../platform/havokCollisionWorld";
 import { InputManager } from "../platform/input/InputManager";
 import { ServiceKeys } from "../platform/input/serviceKeys";
 import { enablePhysics } from "../platform/physics";
+import { RailNetwork } from "../sim/grind/rails";
+import { createSurfaceTuningSet } from "../sim/grind/surfaces";
 import type { SkaterEvents } from "../sim/skater/events";
 import { Skater } from "../sim/skater/Skater";
 import { createSkatingTuningSet } from "../sim/skater/tuning";
+import { loadGrindCatalog } from "../sim/tricks/catalog";
 import { DebugHud } from "../ui/debugHud";
 import { skaterHudLines } from "../ui/skaterHud";
+import { TrickHud } from "../ui/trickHud";
 import { TuningPanel } from "../ui/tuningPanel";
 import { createCameraTuningSet } from "../view/cameraTuning";
 import { setupEnvironment } from "../view/environment";
@@ -55,14 +59,23 @@ export class Game {
     const loop = new GameLoop(engine, scene, input);
     const skatingTuning = createSkatingTuningSet();
     const cameraTuning = createCameraTuningSet();
-    const tuningSets = [skatingTuning, cameraTuning];
+    const surfaceTuning = createSurfaceTuningSet();
+    const tuningSets = [skatingTuning, surfaceTuning, cameraTuning];
 
     // Moduli, nell'ordine in cui girano
-    const skater = loop.add(new Skater(new HavokCollisionWorld(scene, physics), skatingTuning.values, level.spawn, events));
+    const skater = loop.add(
+      new Skater(new HavokCollisionWorld(scene, physics), skatingTuning.values, level.spawn, events, {
+        rails: new RailNetwork(level.grindLines),
+        catalog: loadGrindCatalog(),
+        surfaces: surfaceTuning.values,
+        random: Math.random,
+      }),
+    );
     loop.add(new SkaterView(scene, skater));
     loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow));
     const hud = loop.add(new DebugHud(hudElement, engine, input, serviceKeys));
     hud.addLines(skaterHudLines(skater, events));
+    loop.add(new TrickHud(document.body, skater, events));
 
     // Strumenti di debug e tasti di servizio
     const levelDebug = new LevelDebugView(scene, level);

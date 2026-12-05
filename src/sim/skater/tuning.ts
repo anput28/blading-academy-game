@@ -68,6 +68,26 @@ export const SKATING_SCHEMA = {
       maxTransitionAngle: { label: "Angolo max transizione", unit: "°", min: 10, max: 89, step: 1, help: "Oltre, una superficie è un muro e non una rampa." },
     },
   },
+  grind: {
+    title: "Grind: aggancio",
+    params: {
+      snapDistance: { label: "Distanza di aggancio", unit: "m", min: 0.05, max: 1, step: 0.01, help: "Distanza massima tra i piedi e la curva per agganciarsi." },
+      minSpeed: { label: "Velocità minima di aggancio", unit: "m/s", min: 0, max: 5, step: 0.1, help: "Velocità minima lungo la curva per agganciarsi." },
+      stopSpeed: { label: "Velocità di stop", unit: "m/s", min: 0, max: 3, step: 0.05, help: "Sotto questa velocità sul grind lo skater si ferma e scende." },
+      inputBuffer: { label: "Buffer del comando", unit: "s", min: 0, max: 0.5, step: 0.01, help: "Tempo dopo il contatto con il terreno in cui il tasto del grind vale ancora." },
+    },
+  },
+  balance: {
+    title: "Grind: equilibrio",
+    params: {
+      instability: { label: "Instabilità", unit: "1/s²", min: 0, max: 15, step: 0.1, help: "Quanto in fretta uno sbilanciamento tende a crescere da solo." },
+      disturbance: { label: "Disturbo", unit: "1/s²", min: 0, max: 10, step: 0.1, help: "Forza delle spinte casuali che sbilanciano." },
+      timeGrowth: { label: "Crescita del disturbo nel tempo", unit: "1/s", min: 0, max: 2, step: 0.01, help: "Il disturbo cresce del valore × secondi di grind." },
+      speedReference: { label: "Velocità di riferimento del disturbo", unit: "m/s", min: 1, max: 30, step: 0.5, help: "A questa velocità il disturbo è doppio rispetto a fermo." },
+      control: { label: "Correzione", unit: "1/s²", min: 0, max: 30, step: 0.5, help: "Effetto di sinistra/destra sull'equilibrio." },
+      damping: { label: "Smorzamento", unit: "1/s", min: 0, max: 10, step: 0.1 },
+    },
+  },
 } as const satisfies TuningSchema;
 
 export type SkatingTuning = TuningValues<typeof SKATING_SCHEMA>;

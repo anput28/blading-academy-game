@@ -29,7 +29,7 @@ Il deploy su GitHub Pages avviene in automatico a ogni push sul branch `main` (v
 | Spinta in avanti / in fakie (il comando opposto frena) | W / S, frecce | Stick sinistro / croce direzionale |
 | Curve a terra, spin in aria | A / D, frecce | Stick sinistro / croce direzionale |
 | Salto (tieni premuto per caricarlo) | Spazio | A / Croce |
-| Famiglia soul | J | X / Quadrato |
+| Grind Soul (in aria vicino a rail, ledge o coping; A / D tengono l'equilibrio, salto per uscire) | V | X / Quadrato |
 | Famiglia groove | K | B / Cerchio |
 | Grab | I | Y / Triangolo |
 | Pagina 2 | Shift | RB / R1 |
@@ -37,7 +37,7 @@ Il deploy su GitHub Pages avviene in automatico a ogni push sul branch `main` (v
 | Ricomincia dall'ultimo punto sicuro | R | |
 | Inspector (solo sviluppo) | F2 | |
 | Debug livello: collisioni, linee di grind, partenza | F3 | |
-| Parametri della pattinata (anche nella versione pubblicata) | F4 | |
+| Parametri di pattinata, grind, superfici e camera (anche nella versione pubblicata) | F4 | |
 
 Lo schema completo è in [docs/input-system.md](docs/input-system.md).
 
@@ -63,7 +63,7 @@ blender -b --factory-startup --python scripts/blender/build_test_park.py -- asse
 docs/           game design, sistema di input, decisioni architetturali (adr/), piani
 assets-src/     materiale sorgente degli asset, solo in locale (non versionato)
 public/assets/  asset finali caricati dal gioco (GLB, texture, audio)
-content/        dati dei contenuti (JSON): parametri (tuning/), in futuro trick, superfici, personaggi, pattini
+content/        dati dei contenuti (JSON): parametri (tuning/), trick (tricks/), superfici (surfaces/); in futuro personaggi, pattini
 scripts/
   blender/      esportazione da Blender e park di prova
   assets/       controllo e ottimizzazione dei GLB
@@ -71,10 +71,10 @@ src/
   app/          composizione del gioco: registra i moduli (ADR 0006)
   core/         game loop, eventi, azioni astratte, schemi dei parametri
   platform/     Babylon, Havok, loader, dispositivi di input, tasti di servizio
-  sim/          logica pura testabile senza browser (skater: stati, movimento, parametri)
+  sim/          logica pura testabile senza browser (skater, grind, catalogo dei trick)
   world/        convenzioni degli asset e caricamento dei luoghi
   view/         rappresentazione 3D: skater, camera, ambiente, debug del livello
-  ui/           HUD e pannello dei parametri
+  ui/           HUD di debug, HUD del trick, pannello dei parametri
 ```
 
 ## Documentazione

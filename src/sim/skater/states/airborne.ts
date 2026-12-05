@@ -4,6 +4,7 @@ import { FAKIE_MIN_SPEED, STEEP_NORMAL_Y, WORLD_UP } from "../constants";
 import { applyFriction, sweep } from "../motor";
 import { checkLanding, DEG_TO_RAD, projectOnPlane, rotateAround, tiltToward } from "../skaterMath";
 import type { Skater } from "../Skater";
+import { tryStartGrind } from "./grinding";
 import type { SkaterStateBehavior } from "./types";
 
 /** Fin dove si prevede la traiettoria in aria per l'aiuto all'atterraggio (s). */
@@ -16,6 +17,7 @@ export const airborne: SkaterStateBehavior = {
   name: "airborne",
 
   enter(s) {
+    s.airSpin = 0;
     startVertLaunch(s);
   },
 
@@ -41,10 +43,13 @@ export const airborne: SkaterStateBehavior = {
 
     // Spin attorno al proprio asse
     if (input.move.x !== 0) {
-      s.heading = rotateAround(s.heading, s.up, input.move.x * air.spinSpeed * DEG_TO_RAD * dt);
+      const angle = input.move.x * air.spinSpeed * DEG_TO_RAD * dt;
+      s.heading = rotateAround(s.heading, s.up, angle);
+      s.airSpin += angle;
     }
 
     orientForLanding(s, dt);
+    if (tryStartGrind(s, dt)) return;
     sweep(s, s.velocity.scale(dt), (hit) => land(s, hit));
   },
 };
@@ -134,6 +139,7 @@ function land(s: Skater, hit: SphereHit): boolean {
     s.bufferTimer = 0;
     s.pendingJump = true;
   }
+  s.sinceLanding = 0;
   s.setState("rolling");
   s.events.emit("skater:land", { stance: check.outcome, clean: check.clean, speed: s.speed });
   return true;

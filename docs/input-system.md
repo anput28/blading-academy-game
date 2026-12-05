@@ -121,7 +121,7 @@ Le stesse azioni su tutte le piattaforme; cambia solo il dispositivo fisico.
 | --- | --- | --- | --- |
 | Movimento / direzione trick | Stick sinistro | W A S D | Joystick virtuale a sinistra |
 | Salto | A / Croce | Spazio | Tap sul tasto Salto |
-| Grind famiglia soul | X / Quadrato | J | Tasto Soul a destra + swipe nella direzione |
+| Grind famiglia soul | X / Quadrato | V | Tasto Soul a destra + swipe nella direzione |
 | Grind famiglia groove | B / Cerchio | K | Tasto Groove a destra + swipe nella direzione |
 | Grab in aria | Y / Triangolo + direzione | I + direzione | Tasto Grab + swipe nella direzione |
 | Flip (da rampa) | Salto tenuto allo stacco + direzione | Spazio tenuto + direzione | Pressione prolungata su Salto + swipe |

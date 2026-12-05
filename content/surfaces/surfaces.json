@@ -1,0 +1,11 @@
+{
+  "metal": {
+    "grindFriction": 0.5
+  },
+  "concrete": {
+    "grindFriction": 1.5
+  },
+  "wood": {
+    "grindFriction": 1
+  }
+}

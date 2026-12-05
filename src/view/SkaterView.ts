@@ -7,9 +7,11 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { GameModule } from "../core/module";
 import type { Skater, SkaterStateName } from "../sim/skater/Skater";
+import { type GrindContact, travelRight } from "../sim/skater/states/grinding";
 
 const BODY_HEIGHT = 1.7;
 const CROUCH = 0.3; // accovacciamento massimo con il salto carico
+const GRIND_LEAN = 0.35; // inclinazione laterale sul grind con equilibrio al limite (rad, ~20°)
 
 const STATE_COLORS: Record<SkaterStateName, Color3> = {
   rolling: new Color3(0.2, 0.45, 0.9),
@@ -93,13 +95,25 @@ export class SkaterView implements GameModule {
   render(): void {
     const s = this.skater;
     this.root.position.copyFrom(s.feet);
-    // Assi locali: X = destra, Y = su, Z = avanti (direzione dei pattini)
-    const right = Vector3.Cross(s.up, s.heading).normalize();
+    // Assi locali: X = destra, Y = su, Z = avanti (direzione dei pattini).
+    // Sul grind Soul il corpo sta di traverso alla curva: avanti = direzione del petto.
+    const grind = s.state === "grinding" ? s.grind : null;
+    const ahead = grind ? grind.facing : s.heading;
+    const right = Vector3.Cross(s.up, ahead).normalize();
     const forward = Vector3.Cross(right, s.up).normalize();
     Quaternion.RotationQuaternionFromAxisToRef(right, s.up, forward, this.root.rotationQuaternion!);
 
     this.body.scaling.y = 1 - CROUCH * s.jumpChargeRatio;
-    this.body.rotation.x = s.state === "bailing" ? Math.PI / 2.2 : 0;
+    // Sul grind il corpo pende davanti o dietro (giù dalla curva) secondo l'equilibrio
+    this.body.rotation.x = s.state === "bailing" ? Math.PI / 2.2 : grind ? grind.balance.value * GRIND_LEAN * this.leanSign(grind) : 0;
     this.bodyMaterial.diffuseColor = STATE_COLORS[s.state];
+  }
+
+  /**
+   * Equilibrio positivo = si pende a destra della marcia (come nella simulazione).
+   * Per il corpo girato di traverso quel lato è davanti (+1) o dietro (-1).
+   */
+  private leanSign(grind: GrindContact): number {
+    return Vector3.Dot(travelRight(this.skater, grind), grind.facing) >= 0 ? 1 : -1;
   }
 }
