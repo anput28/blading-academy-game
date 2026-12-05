@@ -4,8 +4,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import type { Surface } from "./conventions";
-import type { Level } from "./level";
+import type { Surface } from "../world/conventions";
+import type { Level } from "../world/level";
 
 const SURFACE_COLORS: Record<Surface, Color3> = {
   metal: new Color3(0.2, 0.9, 1),

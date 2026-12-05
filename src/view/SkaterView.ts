@@ -5,12 +5,13 @@ import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import type { SkaterController, SkaterState } from "./SkaterController";
+import type { GameModule } from "../core/module";
+import type { Skater, SkaterStateName } from "../sim/skater/Skater";
 
 const BODY_HEIGHT = 1.7;
 const CROUCH = 0.3; // accovacciamento massimo con il salto carico
 
-const STATE_COLORS: Record<SkaterState, Color3> = {
+const STATE_COLORS: Record<SkaterStateName, Color3> = {
   rolling: new Color3(0.2, 0.45, 0.9),
   airborne: new Color3(0.25, 0.75, 0.45),
   bailing: new Color3(0.9, 0.25, 0.2),
@@ -23,14 +24,15 @@ const STATE_COLORS: Record<SkaterState, Color3> = {
  * Per riconoscere fronte e retro (spin, fakie): visiera bianca davanti, zaino scuro dietro,
  * punte gialle dei pattini e freccia gialla a terra verso cui guardano i pattini.
  */
-export class SkaterView {
+export class SkaterView implements GameModule {
+  readonly name = "skater-view";
   private readonly root: TransformNode;
   private readonly body: Mesh;
   private readonly bodyMaterial: StandardMaterial;
 
   constructor(
     scene: Scene,
-    private readonly skater: SkaterController,
+    private readonly skater: Skater,
   ) {
     this.root = new TransformNode("skater", scene);
     this.root.rotationQuaternion = Quaternion.Identity();
@@ -88,7 +90,7 @@ export class SkaterView {
     return this.root.position;
   }
 
-  update(): void {
+  render(): void {
     const s = this.skater;
     this.root.position.copyFrom(s.feet);
     // Assi locali: X = destra, Y = su, Z = avanti (direzione dei pattini)

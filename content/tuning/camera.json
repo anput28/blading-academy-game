@@ -1,0 +1,8 @@
+{
+  "follow": {
+    "distance": 5,
+    "height": 2,
+    "lookHeight": 1.2,
+    "lag": 6
+  }
+}

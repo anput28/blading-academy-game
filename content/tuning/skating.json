@@ -42,11 +42,5 @@
     "groundSnap": 0.3,
     "stepUp": 0.2,
     "maxTransitionAngle": 50
-  },
-  "camera": {
-    "distance": 5,
-    "height": 2,
-    "lookHeight": 1.2,
-    "lag": 6
   }
 }

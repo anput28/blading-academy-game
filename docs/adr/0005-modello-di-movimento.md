@@ -46,7 +46,7 @@ L'atterraggio non è uno stato a sé: al contatto si controllano inclinazione e 
 
 ### Parametri e pannello di debug
 
-- **Tutti i parametri** (movimento, salto, aria, atterraggio, caduta, collisioni, camera) stanno in `content/tuning/skating.json`, versionato. Le grandezze sono in unità leggibili: metri, m/s, secondi, gradi.
+- **Tutti i parametri** (movimento, salto, aria, atterraggio, caduta, collisioni) stanno in `content/tuning/skating.json`, quelli della camera in `content/tuning/camera.json` (ADR 0006), versionati. Le grandezze sono in unità leggibili: metri, m/s, secondi, gradi.
 - **Il pannello di debug usa `lil-gui`** (MIT) e si apre con **F4** anche nella versione pubblicata, per regolare i parametri durante i playtest. Il pulsante "Copia JSON" copia i valori, da incollare nel file per renderli definitivi.
 - **Le modalità Facile e Pro** (`docs/input-system.md`) saranno, in futuro, insiemi diversi di questi stessi parametri.
 

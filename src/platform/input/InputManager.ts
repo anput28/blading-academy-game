@@ -1,4 +1,4 @@
-import { type InputFrame, type RawInput, emptyRawInput } from "./actions";
+import { type InputFrame, type RawInput, emptyRawInput } from "../../core/actions";
 import { GamepadSource } from "./gamepad";
 import { KeyboardSource } from "./keyboard";
 import { mergeRawInputs, toInputFrame } from "./merge";

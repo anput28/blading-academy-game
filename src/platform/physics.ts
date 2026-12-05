@@ -4,9 +4,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { HavokPlugin } from "@babylonjs/core/Physics/v2/Plugins/havokPlugin";
 import type { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/core/Physics/joinedPhysicsEngineComponent";
-import { FIXED_DT } from "./config";
+import { FIXED_DT, GRAVITY_ACCELERATION } from "../core/config";
 
-export const GRAVITY = new Vector3(0, -9.81, 0);
+const GRAVITY = new Vector3(0, -GRAVITY_ACCELERATION, 0);
 
 /** Carica il modulo WebAssembly di Havok e abilita la fisica sulla scena a passo fisso. */
 export async function enablePhysics(scene: Scene): Promise<HavokPlugin> {

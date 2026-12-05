@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { applyGrip, checkLanding, chargedJumpHeight, jumpSpeedForHeight, rotateAround, tiltToward, turnRate } from "./skaterMath";
-import { DEFAULT_TUNING } from "./tuning";
+import { createDefaultTuning } from "./tuning";
+
+const DEFAULT_TUNING = createDefaultTuning();
 
 const UP = new Vector3(0, 1, 0);
 const FORWARD = new Vector3(0, 0, 1);

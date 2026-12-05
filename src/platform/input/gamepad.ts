@@ -1,4 +1,4 @@
-import { BUTTON_ACTIONS, type RawInput, type Vec2, emptyRawInput } from "./actions";
+import { BUTTON_ACTIONS, type RawInput, type Vec2, emptyRawInput } from "../../core/actions";
 import { GAMEPAD_BUTTONS, GAMEPAD_DEADZONE, GAMEPAD_DPAD, GAMEPAD_STICK_AXES } from "./bindings";
 
 /** Zona morta radiale: sotto la soglia lo stick vale zero, sopra viene riscalato da 0 a 1. */

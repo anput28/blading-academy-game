@@ -1,4 +1,4 @@
-import { BUTTON_ACTIONS, type RawInput, emptyRawInput } from "./actions";
+import { BUTTON_ACTIONS, type RawInput, emptyRawInput } from "../../core/actions";
 import { KEYBOARD_BUTTONS, KEYBOARD_MOVE } from "./bindings";
 
 /** Sorgente di input da tastiera: tiene traccia dei tasti premuti tramite gli eventi del browser. */

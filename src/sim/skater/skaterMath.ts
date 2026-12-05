@@ -112,7 +112,7 @@ const LANDING_MIN_SPEED = 0.5;
  * Decide l'esito di un atterraggio. Si cade solo se il corpo arriva troppo inclinato rispetto
  * alla superficie. La direzione dei pattini decide se si atterra in avanti o in fakie (il verso
  * più vicino) e se l'atterraggio è pulito. Con i pattini ruotati oltre la tolleranza si perde
- * la velocità di traverso (vedi SkaterController.land) e, se questa è troppa, si cade.
+ * la velocità di traverso (vedi lo stato airborne) e, se questa è troppa, si cade.
  * @param up asse verticale dello skater
  * @param normal normale della superficie toccata
  * @param heading direzione dei pattini

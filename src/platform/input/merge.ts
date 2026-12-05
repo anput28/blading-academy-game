@@ -1,4 +1,4 @@
-import { BUTTON_ACTIONS, type ButtonAction, type ButtonState, type InputFrame, type RawInput, type Vec2, emptyRawInput } from "./actions";
+import { BUTTON_ACTIONS, type ButtonAction, type ButtonState, type InputFrame, type RawInput, type Vec2, emptyRawInput } from "../../core/actions";
 
 /** Riporta un vettore a lunghezza massima 1 (es. W+D in diagonale non va più veloce). */
 export function clampLength(v: Vec2): Vec2 {

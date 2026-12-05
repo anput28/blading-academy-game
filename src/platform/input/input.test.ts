@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyRawInput } from "./actions";
+import { emptyRawInput } from "../../core/actions";
 import { applyRadialDeadzone } from "./gamepad";
 import { clampLength, mergeRawInputs, toInputFrame } from "./merge";
 

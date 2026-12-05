@@ -130,7 +130,7 @@ Le stesse azioni su tutte le piattaforme; cambia solo il dispositivo fisico.
 | Rotazione in aria | Stick sinistro durante il salto | A / D in aria | Swipe circolare |
 | Uscita dal grind | Salto | Spazio | Tap sul tasto Salto |
 
-In three.js gamepad e tastiera si leggono con la Gamepad API e gli eventi da tastiera del browser; il touch usa i Pointer Events.
+Nel browser gamepad e tastiera si leggono con la Gamepad API e gli eventi da tastiera del browser; il touch usa i Pointer Events.
 
 ## Tempi, feedback e modalità
 

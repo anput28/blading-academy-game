@@ -3,7 +3,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { HavokPlugin } from "@babylonjs/core/Physics/v2/Plugins/havokPlugin";
 import { PhysicsShapeSphere } from "@babylonjs/core/Physics/v2/physicsShape";
 import { ShapeCastResult } from "@babylonjs/core/Physics/shapeCastResult";
-import type { CollisionWorld, SphereHit } from "./collisionWorld";
+import type { CollisionWorld, SphereHit } from "../sim/skater/collisionWorld";
 
 /** CollisionWorld basato sugli shape cast di Havok contro le collisioni del livello. */
 export class HavokCollisionWorld implements CollisionWorld {

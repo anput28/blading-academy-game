@@ -1,6 +1,6 @@
-import { createEngine } from "./core/engine";
-import { Game } from "./core/Game";
-import { configureMeshoptDecoder, registerLoaders } from "./core/loaders";
+import { Game } from "./app/Game";
+import { createEngine } from "./platform/engine";
+import { configureMeshoptDecoder, registerLoaders } from "./platform/loaders";
 
 async function main(): Promise<void> {
   const canvas = document.getElementById("game-canvas") as HTMLCanvasElement;
@@ -13,16 +13,8 @@ async function main(): Promise<void> {
   game.start();
   canvas.focus();
 
-  // Inspector di Babylon solo in sviluppo: non finisce nella build pubblicata.
-  if (import.meta.env.DEV) {
-    // Accesso dalla console del browser per il debug: window.game.scene
-    (window as unknown as { game: Game }).game = game;
-    window.addEventListener("keydown", async (e) => {
-      if (e.code !== "F2") return;
-      const { ShowInspector } = await import("@babylonjs/inspector");
-      ShowInspector(game.scene);
-    });
-  }
+  // Accesso dalla console del browser per il debug, solo in sviluppo: window.game.skater
+  if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
 }
 
 main().catch((error: unknown) => {

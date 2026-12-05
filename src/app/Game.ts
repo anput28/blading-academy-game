@@ -1,0 +1,87 @@
+import type { Engine } from "@babylonjs/core/Engines/engine";
+import { Scene } from "@babylonjs/core/scene";
+import { EventBus } from "../core/events";
+import { GameLoop } from "../core/GameLoop";
+import type { TuningSet } from "../core/tuning";
+import { HavokCollisionWorld } from "../platform/havokCollisionWorld";
+import { InputManager } from "../platform/input/InputManager";
+import { ServiceKeys } from "../platform/input/serviceKeys";
+import { enablePhysics } from "../platform/physics";
+import type { SkaterEvents } from "../sim/skater/events";
+import { Skater } from "../sim/skater/Skater";
+import { createSkatingTuningSet } from "../sim/skater/tuning";
+import { DebugHud } from "../ui/debugHud";
+import { skaterHudLines } from "../ui/skaterHud";
+import { TuningPanel } from "../ui/tuningPanel";
+import { createCameraTuningSet } from "../view/cameraTuning";
+import { setupEnvironment } from "../view/environment";
+import { FollowCamera } from "../view/FollowCamera";
+import { LevelDebugView } from "../view/levelDebug";
+import { SkaterView } from "../view/SkaterView";
+import { type Level, loadLevel } from "../world/level";
+
+/** Luogo caricato all'avvio (fase 1: skatepark di prova). */
+const LEVEL_URL = `${import.meta.env.BASE_URL}assets/locations/test-park/test-park.glb`;
+
+/** Tutti gli eventi del gioco: l'unione di quelli dei moduli di simulazione. */
+export type GameEvents = SkaterEvents;
+
+/**
+ * Composizione del gioco (ADR 0006): crea i servizi condivisi (scena, eventi, input,
+ * parametri, tasti di servizio) e registra i moduli nell'ordine in cui girano.
+ * È l'unico punto che conosce tutti i moduli: aggiungere una funzionalità significa
+ * scrivere un modulo e registrarlo qui.
+ */
+export class Game {
+  private constructor(
+    readonly scene: Scene,
+    readonly loop: GameLoop,
+    readonly events: EventBus<GameEvents>,
+    readonly level: Level,
+    readonly skater: Skater,
+    readonly tuningSets: readonly TuningSet[],
+  ) {}
+
+  static async create(engine: Engine, hudElement: HTMLElement): Promise<Game> {
+    const scene = new Scene(engine);
+    const physics = await enablePhysics(scene);
+    setupEnvironment(scene);
+    const level = await loadLevel(scene, LEVEL_URL);
+
+    // Servizi condivisi
+    const events = new EventBus<GameEvents>();
+    const input = new InputManager();
+    const serviceKeys = new ServiceKeys();
+    const loop = new GameLoop(engine, scene, input);
+    const skatingTuning = createSkatingTuningSet();
+    const cameraTuning = createCameraTuningSet();
+    const tuningSets = [skatingTuning, cameraTuning];
+
+    // Moduli, nell'ordine in cui girano
+    const skater = loop.add(new Skater(new HavokCollisionWorld(scene, physics), skatingTuning.values, level.spawn, events));
+    loop.add(new SkaterView(scene, skater));
+    loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow));
+    const hud = loop.add(new DebugHud(hudElement, engine, input, serviceKeys));
+    hud.addLines(skaterHudLines(skater, events));
+
+    // Strumenti di debug e tasti di servizio
+    const levelDebug = new LevelDebugView(scene, level);
+    levelDebug.visible = import.meta.env.DEV;
+    const tuningPanel = new TuningPanel(tuningSets);
+    serviceKeys.register("F3", "debug livello", () => (levelDebug.visible = !levelDebug.visible));
+    serviceKeys.register("F4", "parametri", () => tuningPanel.toggle());
+    serviceKeys.register("KeyR", "ricomincia", () => skater.respawn());
+    if (import.meta.env.DEV) {
+      serviceKeys.register("F2", "Inspector", async () => {
+        const { ShowInspector } = await import("@babylonjs/inspector");
+        ShowInspector(scene);
+      });
+    }
+
+    return new Game(scene, loop, events, level, skater, tuningSets);
+  }
+
+  start(): void {
+    this.loop.start();
+  }
+}

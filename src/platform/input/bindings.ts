@@ -1,4 +1,4 @@
-import type { ButtonAction } from "./actions";
+import type { ButtonAction } from "../../core/actions";
 
 /**
  * Mappature dei dispositivi (vedi tabella "Schema comandi per piattaforma"

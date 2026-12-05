@@ -8,3 +8,6 @@ export const FIXED_DT = 1 / SIMULATION_HZ;
  * "esplodere" cercando di recuperare tutto il tempo perso.
  */
 export const MAX_STEPS_PER_FRAME = 4;
+
+/** Accelerazione di gravità (m/s²), unica per fisica e logica di gioco. */
+export const GRAVITY_ACCELERATION = 9.81;

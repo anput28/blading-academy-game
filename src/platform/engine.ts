@@ -1,5 +1,5 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
-import { MAX_STEPS_PER_FRAME } from "./config";
+import { MAX_STEPS_PER_FRAME } from "../core/config";
 
 /**
  * Crea l'engine Babylon in modalità "deterministic lockstep": Babylon accumula
