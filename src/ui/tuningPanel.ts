@@ -35,13 +35,15 @@ const SLIDERS: { [G in keyof SkatingTuning]: { title: string; fields: { [K in ke
       spinSpeed: ["Velocità spin (°/s)", 0, 1080, 10],
       vertAssist: ["Aiuto sul quarter"],
       levelingRate: ["Raddrizzamento (1/s)", 0, 10, 0.1],
+      landingAssist: ["Aiuto all'atterraggio"],
     },
   },
   landing: {
     title: "Atterraggio",
     fields: {
       maxTilt: ["Inclinazione max (°)", 0, 90, 1],
-      maxYawError: ["Errore direzione max (°)", 0, 90, 1],
+      maxYawError: ["Tolleranza direzione pulita (°)", 0, 90, 1],
+      maxSideSpeed: ["Velocità di traverso max (m/s)", 0, 10, 0.1],
     },
   },
   bail: {

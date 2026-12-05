@@ -46,12 +46,16 @@ export interface SkatingTuning {
     vertAssist: boolean;
     /** Quanto in fretta lo skater si raddrizza in aria (1/s). */
     levelingRate: number;
+    /** In aria lo skater si inclina come la superficie su cui sta per atterrare. */
+    landingAssist: boolean;
   };
   landing: {
     /** Inclinazione massima tra skater e superficie all'atterraggio (gradi). */
     maxTilt: number;
-    /** Scarto massimo tra direzione dei pattini e direzione di marcia (gradi). */
+    /** Scarto tra pattini e marcia entro cui l'atterraggio è pulito (gradi). Oltre non si cade, ma si perde velocità. */
     maxYawError: number;
+    /** Con i pattini ruotati oltre la tolleranza, velocità di traverso oltre cui si cade (m/s). */
+    maxSideSpeed: number;
   };
   bail: {
     /** Velocità contro un muro oltre la quale si cade (m/s). */

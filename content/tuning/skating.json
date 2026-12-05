@@ -20,13 +20,15 @@
   },
   "air": {
     "gravityScale": 1,
-    "spinSpeed": 360,
+    "spinSpeed": 540,
     "vertAssist": true,
-    "levelingRate": 2
+    "levelingRate": 2,
+    "landingAssist": true
   },
   "landing": {
     "maxTilt": 40,
-    "maxYawError": 35
+    "maxYawError": 35,
+    "maxSideSpeed": 3.5
   },
   "bail": {
     "wallBailSpeed": 4,

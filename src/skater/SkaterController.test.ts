@@ -181,20 +181,47 @@ describe("SkaterController", () => {
     expect(skater.fakie).toBe(true);
   });
 
-  it("atterrando di traverso cade e poi si rialza", () => {
+  function landRotated(pushSeconds: number): { skater: SkaterController; speed: number; bailed: boolean } {
     const tuning = createDefaultTuning();
     tuning.air.spinSpeed = 360;
     const skater = new SkaterController(new TestWorld(), tuning, spawn);
-    run(skater, 1, frame({ y: 1 }));
+    run(skater, pushSeconds, frame({ y: 1 }));
+    const speed = skater.speed;
     run(skater, tuning.jump.chargeTime, frame({}, { jump: "down" }));
     skater.step(DT, frame({}, { jump: "released" }));
-    run(skater, 0.25, frame({ x: 1 })); // un quarto di giro
+    run(skater, 1 / 6, frame({ x: 1 })); // 60°
     let bailed = false;
     for (let i = 0; i < 120; i++) {
       skater.step(DT, frame());
       bailed ||= skater.state === "bailing";
     }
-    expect(bailed).toBe(true);
+    return { skater, speed, bailed };
+  }
+
+  it("piano, con i pattini ruotati di 60°: non cade e perde la velocità di traverso", () => {
+    const { skater, speed, bailed } = landRotated(0.5);
+    expect(bailed).toBe(false);
+    expect(skater.fakie).toBe(false);
+    expect(skater.speed).toBeLessThan(speed * 0.6);
+    expect(skater.speed).toBeGreaterThan(0.2);
+  });
+
+  it("veloce, con i pattini ruotati di 60°: cade", () => {
+    expect(landRotated(1.5).bailed).toBe(true);
+  });
+
+  it("atterrando troppo inclinato cade e poi si rialza", () => {
+    const tuning = createDefaultTuning();
+    tuning.air.levelingRate = 0;
+    tuning.air.landingAssist = false;
+    const skater = new SkaterController(new TestWorld(), tuning, spawn);
+    skater.state = "airborne";
+    skater.up = new Vector3(0, Math.cos(1), Math.sin(1)); // ~57°
+    skater.heading = new Vector3(1, 0, 0);
+    skater.position = new Vector3(0, 0.6, 0);
+    skater.velocity = new Vector3(2, 0, 0);
+    run(skater, 0.5);
+    expect(skater.state).toBe("bailing");
     run(skater, tuning.bail.duration + 0.1);
     expect(skater.state).toBe("rolling");
   });
@@ -215,5 +242,33 @@ describe("SkaterController", () => {
       bailed ||= crasher.state === "bailing";
     }
     expect(bailed).toBe(true);
+  });
+  describe("aiuto all'atterraggio", () => {
+    // Skater inclinato di 75° (come uscendo dalla parte alta di un quarter) che cade sul piano
+    function tiltedFall(landingAssist: boolean): SkaterController {
+      const tuning = createDefaultTuning();
+      tuning.air.levelingRate = 0;
+      tuning.air.landingAssist = landingAssist;
+      const skater = new SkaterController(new TestWorld(), tuning, spawn);
+      const tilt = 75 * (Math.PI / 180);
+      skater.state = "airborne";
+      skater.up = new Vector3(0, Math.cos(tilt), Math.sin(tilt));
+      skater.heading = new Vector3(1, 0, 0);
+      skater.position = new Vector3(0, 0.6, 0);
+      skater.velocity = new Vector3(2, 0, 0);
+      run(skater, 1);
+      return skater;
+    }
+
+    it("si inclina come il piano su cui sta per arrivare e atterra", () => {
+      const skater = tiltedFall(true);
+      expect(skater.state).toBe("rolling");
+      expect(skater.fakie).toBe(false);
+      expect(skater.up.y).toBeCloseTo(1, 3);
+    });
+
+    it("disattivato, arriva inclinato e cade", () => {
+      expect(tiltedFall(false).state).toBe("bailing");
+    });
   });
 });

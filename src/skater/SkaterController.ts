@@ -11,6 +11,7 @@ import {
   jumpSpeedForHeight,
   projectOnPlane,
   rotateAround,
+  tiltToward,
   turnRate,
 } from "./skaterMath";
 import type { SkatingTuning } from "./tuning";
@@ -33,6 +34,10 @@ const SKIN = 0.005;
 const BAIL_DECELERATION = 3;
 /** Tentativi di scivolamento per passo quando si urtano più superfici. */
 const MAX_SLIDES = 3;
+/** Fin dove si prevede la traiettoria in aria per l'aiuto all'atterraggio (s). */
+const PREDICT_HORIZON = 1.5;
+/** Passo della previsione (s): 15 shape cast al massimo per passo di simulazione. */
+const PREDICT_STEP = 0.1;
 /** Sotto questa quota (m) lo skater è uscito dal livello e si rialza. */
 const KILL_Y = -10;
 /** Normale con componente verticale sotto questa soglia: superficie "quasi verticale". */
@@ -329,15 +334,54 @@ export class SkaterController {
       this.heading = rotateAround(this.heading, this.up, input.move.x * air.spinSpeed * DEG_TO_RAD * dt);
     }
 
-    // Raddrizzamento graduale (non durante il ritorno sul quarter)
-    if (!this.vertLaunch && air.levelingRate > 0) {
-      const blend = 1 - Math.exp(-air.levelingRate * dt);
-      this.up = Vector3.Lerp(this.up, WORLD_UP, blend).normalize();
-      const heading = projectOnPlane(this.heading, this.up);
-      if (heading.length() > 1e-6) this.heading = heading.normalize();
-    }
+    this.orientForLanding(dt);
 
     this.sweep(this.velocity.scale(dt), (hit) => this.land(hit));
+  }
+
+  /**
+   * Inclinazione in aria. Con l'aiuto all'atterraggio lo skater si inclina come la superficie
+   * su cui sta per arrivare (piano, rampa, deck), finendo la rotazione al momento del contatto.
+   * Senza una superficie in vista si raddrizza gradualmente, tranne nel ritorno sul quarter.
+   * Lo spin resta al giocatore: si corregge solo l'inclinazione, non la direzione dei pattini.
+   */
+  private orientForLanding(dt: number): void {
+    const { air } = this.tuning;
+    let alpha = air.levelingRate > 0 ? 1 - Math.exp(-air.levelingRate * dt) : 0;
+    let target: Vector3 | null = this.vertLaunch ? null : WORLD_UP;
+    const landing = air.landingAssist ? this.predictLanding() : null;
+    if (landing) {
+      target = landing.normal;
+      alpha = Math.max(alpha, Math.min(1, dt / Math.max(landing.time, dt)));
+    }
+    if (!target || alpha <= 0) return;
+    const tilted = tiltToward(this.up, this.heading, target, alpha);
+    this.up = tilted.up;
+    this.heading = tilted.heading;
+  }
+
+  /** Segue la traiettoria balistica e restituisce la superficie su cui si sta per atterrare. */
+  private predictLanding(): { normal: Vector3; time: number } | null {
+    const gravity = this.gravity;
+    const radius = this.tuning.collision.wheelRadius;
+    let position = this.position;
+    let velocity = this.velocity;
+    for (let time = 0; time < PREDICT_HORIZON; time += PREDICT_STEP) {
+      const next = position
+        .add(velocity.scale(PREDICT_STEP))
+        .addInPlace(gravity.scale(0.5 * PREDICT_STEP * PREDICT_STEP));
+      const hit = this.world.castSphere(position, next, radius);
+      const arrivalVelocity = velocity.add(gravity.scale(PREDICT_STEP * (hit?.fraction ?? 1)));
+      if (hit && Vector3.Dot(arrivalVelocity, hit.normal) < 0) {
+        // Una parete quasi verticale è un arrivo solo nel ritorno sul quarter: altrimenti
+        // ci si scivola contro, e lo skater resta dritto.
+        if (hit.normal.y < STEEP_NORMAL_Y && !this.vertLaunch) return null;
+        return { normal: hit.normal, time: time + hit.fraction * PREDICT_STEP };
+      }
+      position = next;
+      velocity = velocity.add(gravity.scale(PREDICT_STEP));
+    }
+    return null;
   }
 
   /**
@@ -386,6 +430,11 @@ export class SkaterController {
     this.up = hit.normal.clone();
     const heading = projectOnPlane(this.heading, hit.normal);
     if (heading.length() > 1e-6) this.heading = heading.normalize();
+    if (!check.clean) {
+      // Pattini ruotati rispetto alla marcia: le ruote non scorrono di lato, quindi si
+      // conserva solo la velocità nella direzione dei pattini (a 90° ci si ferma).
+      this.velocity = this.heading.scale(Vector3.Dot(this.velocity, this.heading));
+    }
     if (this.speed > FAKIE_MIN_SPEED) this.fakie = check.outcome === "fakie";
     if (this.bufferTimer > 0) {
       this.bufferTimer = 0;

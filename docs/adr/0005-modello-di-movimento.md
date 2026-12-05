@@ -16,10 +16,14 @@ La fase 2 del primo traguardo deve rendere convincente la pattinata (spinta, cur
 |---|---|---|
 | `rolling` | Le ruote toccano una superficie | Lo skater segue la superficie e si inclina con la sua pendenza (anche sul quarter). La gravità lungo la pendenza accelera o rallenta. Lo stick dà spinta, frenata e curve. |
 | `airborne` | Dopo un salto o staccandosi da una superficie | Gravità. Lo stick ruota lo skater (spin). |
-| `bailing` | Atterraggio fuori tolleranza o urto forte | Lo skater perde velocità e si rialza dopo un tempo regolabile, nell'ultimo punto sicuro. |
+| `bailing` | Atterraggio con il corpo troppo inclinato o troppo di traverso in velocità, urto forte | Lo skater perde velocità e si rialza dopo un tempo regolabile, nell'ultimo punto sicuro. |
 | `grinding` | Fase 3 | Previsto, non implementato. |
 
-L'atterraggio non è uno stato a sé: al contatto si controllano inclinazione e direzione, e lo skater torna in `rolling` (anche all'indietro, in fakie) oppure passa in `bailing`.
+L'atterraggio non è uno stato a sé: al contatto si controllano inclinazione e direzione.
+
+- **Corpo troppo inclinato** rispetto alla superficie: caduta (`bailing`).
+- **Pattini allineati alla marcia** entro una tolleranza, in avanti o in fakie: atterraggio pulito, si conserva la velocità.
+- **Pattini ruotati oltre la tolleranza:** le ruote non scorrono di lato, quindi si conserva solo la velocità nella direzione dei pattini e si atterra nel verso più vicino. Se la velocità di traverso da assorbire supera una soglia, si cade: piano e di traverso ci si salva, veloce no.
 
 ### Regole fisiche
 
@@ -30,6 +34,7 @@ L'atterraggio non è uno stato a sé: al contatto si controllano inclinazione e 
 - **Salto caricato:** tenendo premuto ci si accovaccia, al rilascio si salta perpendicolarmente alla superficie. L'altezza va da un minimo a un massimo in base al tempo di carica.
 - **Tolleranze sui tempi:** coyote time (salto concesso poco dopo aver lasciato il bordo) e buffer (salto premuto poco prima del contatto, eseguito all'arrivo).
 - **Aiuto sul quarter:** uscendo da una superficie quasi verticale, si annulla la componente orizzontale verso l'esterno, così lo skater ricade sulla rampa. Si può disattivare.
+- **Aiuto all'atterraggio:** in aria il controller prevede la traiettoria e inclina lo skater come la superficie su cui sta per arrivare (piano, rampa, deck), completando la rotazione al momento del contatto. Corregge solo l'inclinazione: lo spin, e quindi l'atterraggio in avanti, in fakie o la caduta, resta al giocatore. Senza una superficie in vista lo skater si raddrizza gradualmente. Si può disattivare.
 - **Fakie:** il controller sa sempre se lo skater va in avanti o all'indietro.
 
 ### Collisioni

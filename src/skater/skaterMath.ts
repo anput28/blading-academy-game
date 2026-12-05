@@ -54,6 +54,31 @@ export function rotateAround(forward: Vector3, axis: Vector3, angle: number): Ve
 }
 
 /**
+ * Inclina lo skater verso una nuova normale: ruota `up` di una frazione `alpha` (0..1)
+ * dell'angolo che lo separa da `target`, e ruota `heading` della stessa rotazione,
+ * così i pattini mantengono la direzione rispetto al corpo.
+ */
+export function tiltToward(up: Vector3, heading: Vector3, target: Vector3, alpha: number): { up: Vector3; heading: Vector3 } {
+  const cos = Math.min(1, Math.max(-1, Vector3.Dot(up, target)));
+  const angle = Math.acos(cos) * Math.min(1, Math.max(0, alpha));
+  let axis = Vector3.Cross(up, target);
+  if (angle < 1e-6) return { up: up.clone(), heading: heading.clone() };
+  if (axis.length() < 1e-6) axis = Vector3.Cross(up, heading); // normali opposte: si ruota in avanti
+  axis.normalize();
+  return { up: rotateAboutAxis(up, axis, angle).normalize(), heading: rotateAboutAxis(heading, axis, angle).normalize() };
+}
+
+/** Rotazione di `v` attorno all'asse unitario `axis` (formula di Rodrigues). */
+function rotateAboutAxis(v: Vector3, axis: Vector3, angle: number): Vector3 {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return v
+    .scale(cos)
+    .addInPlace(Vector3.Cross(axis, v).scale(sin))
+    .addInPlace(axis.scale(Vector3.Dot(axis, v) * (1 - cos)));
+}
+
+/**
  * Tenuta delle ruote: riallinea gradualmente la velocità alla direzione dei pattini
  * (in avanti o all'indietro, quella più vicina), conservandone il modulo.
  */
@@ -72,6 +97,8 @@ export type LandingOutcome = "forward" | "fakie" | "bail";
 
 export interface LandingCheck {
   outcome: LandingOutcome;
+  /** Pattini allineati alla marcia (entro la tolleranza): si conserva tutta la velocità. */
+  clean: boolean;
   /** Inclinazione tra lo skater e la superficie (gradi). */
   tilt: number;
   /** Scarto tra direzione dei pattini e direzione di marcia (gradi, 0-180). */
@@ -82,7 +109,10 @@ export interface LandingCheck {
 const LANDING_MIN_SPEED = 0.5;
 
 /**
- * Decide l'esito di un atterraggio: in avanti, all'indietro (fakie) o caduta.
+ * Decide l'esito di un atterraggio. Si cade solo se il corpo arriva troppo inclinato rispetto
+ * alla superficie. La direzione dei pattini decide se si atterra in avanti o in fakie (il verso
+ * più vicino) e se l'atterraggio è pulito. Con i pattini ruotati oltre la tolleranza si perde
+ * la velocità di traverso (vedi SkaterController.land) e, se questa è troppa, si cade.
  * @param up asse verticale dello skater
  * @param normal normale della superficie toccata
  * @param heading direzione dei pattini
@@ -100,8 +130,10 @@ export function checkLanding(
   const feet = projectOnPlane(heading, normal);
   const yaw = travel.length() < LANDING_MIN_SPEED || feet.length() < 1e-6 ? 0 : angleBetween(feet, travel);
 
-  if (tilt > landing.maxTilt) return { outcome: "bail", tilt, yaw };
-  if (yaw <= landing.maxYawError) return { outcome: "forward", tilt, yaw };
-  if (yaw >= 180 - landing.maxYawError) return { outcome: "fakie", tilt, yaw };
-  return { outcome: "bail", tilt, yaw };
+  const clean = yaw <= landing.maxYawError || yaw >= 180 - landing.maxYawError;
+  if (tilt > landing.maxTilt) return { outcome: "bail", clean: false, tilt, yaw };
+  // Pattini ruotati: la velocità di traverso va assorbita dalle ruote; troppa fa cadere
+  const sideSpeed = travel.length() * Math.sin(yaw * DEG_TO_RAD);
+  if (!clean && sideSpeed > landing.maxSideSpeed) return { outcome: "bail", clean: false, tilt, yaw };
+  return { outcome: yaw <= 90 ? "forward" : "fakie", clean, tilt, yaw };
 }
