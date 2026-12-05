@@ -108,7 +108,7 @@ export function tryStartGrind(s: Skater, dt: number): boolean {
     rail: query.rail,
     s: query.s,
     speed: along,
-    balance: new Balance(s.random),
+    balance: new Balance(s.random, s.tuning.balance.entryKick),
     facing,
     trick: grindName(definition.name, { fakie, alleyOop }),
     time: 0,

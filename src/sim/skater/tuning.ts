@@ -86,6 +86,7 @@ export const SKATING_SCHEMA = {
       speedReference: { label: "Velocità di riferimento del disturbo", unit: "m/s", min: 1, max: 30, step: 0.5, help: "A questa velocità il disturbo è doppio rispetto a fermo." },
       control: { label: "Correzione", unit: "1/s²", min: 0, max: 30, step: 0.5, help: "Effetto di sinistra/destra sull'equilibrio." },
       damping: { label: "Smorzamento", unit: "1/s", min: 0, max: 10, step: 0.1 },
+      entryKick: { label: "Sbilanciamento all'aggancio", unit: "1/s", min: 0, max: 3, step: 0.05, help: "All'aggancio si parte già sbilanciati da un lato a caso (tra metà e tutto il valore): bisogna correggere subito." },
     },
   },
 } as const satisfies TuningSchema;

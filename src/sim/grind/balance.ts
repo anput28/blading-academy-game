@@ -17,7 +17,15 @@ export class Balance {
   private gustTo: number;
   private gustTime = 0;
 
-  constructor(private readonly random: () => number) {
+  /**
+   * @param entryKick velocità iniziale dello sbilanciamento (1/s): all'aggancio si parte già
+   *   pendendo da un lato a caso, con un'intensità tra metà e tutto il valore
+   */
+  constructor(
+    private readonly random: () => number,
+    entryKick = 0,
+  ) {
+    this.velocity = (this.random() < 0.5 ? -1 : 1) * entryKick * (0.5 + 0.5 * this.random());
     this.gustTo = this.nextGust();
   }
 

@@ -38,6 +38,7 @@ La fase 3 del primo traguardo chiede un grind, il **Soul**, eseguibile in modo a
 
 - Un valore di equilibrio va da −1 a +1: oltre ±1 lo skater **cade** di lato.
 - L'equilibrio è instabile: uno sbilanciamento tende a crescere. Spinte casuali lo disturbano, **sempre di più con il tempo e la velocità**.
+- All'aggancio si parte già **sbilanciati da un lato a caso**: bisogna correggere subito. Senza toccare nulla si cade in circa un secondo, mentre chi corregge bene resta su diversi secondi (parametri tarati il 2026-12-05 dopo il primo playtest: "troppo facile").
 - Il giocatore lo corregge con **sinistra/destra** (A/D, stick): si preme dal lato opposto a quello in cui pende.
 - Ogni grandezza (instabilità, disturbo, correzione, smorzamento, crescita con tempo e velocità) è un parametro nel pannello F4. La modalità Facile sarà un insieme più permissivo degli stessi valori.
 - Le spinte casuali usano un generatore con seme, così i test sono ripetibili.

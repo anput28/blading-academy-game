@@ -51,10 +51,11 @@
   },
   "balance": {
     "instability": 3,
-    "disturbance": 1.5,
-    "timeGrowth": 0.15,
+    "disturbance": 2.5,
+    "timeGrowth": 0.25,
     "speedReference": 8,
-    "control": 6,
-    "damping": 1.5
+    "control": 8,
+    "damping": 1.5,
+    "entryKick": 1.2
   }
 }
