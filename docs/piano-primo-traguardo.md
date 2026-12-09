@@ -28,9 +28,17 @@ La priorità è una **fisica di pattinata convincente**. Non sono previsti punte
 |---|---|---|---|
 | **0. Setup** | Repository, Vite + Babylon + Havok, game loop a passo fisso, input da tastiera e gamepad, deploy su GitHub Pages, licenze | Una scena si apre dal link di GitHub Pages e un oggetto si muove con tastiera e gamepad | ✅ Completata (gamepad ancora da provare) |
 | **1. Pipeline asset** | Un oggetto di prova creato in Blender (rampa + rail marcato come superficie da grind) → GLB → caricato nel gioco | Il gioco riconosce automaticamente collisioni e curve di grind dal file | ✅ Completata |
-| **2. Pattinata** | Nello skatepark di prova (fase 1): spinta, curve, frenata, rampe, quarter, salto, atterraggio, caduta. Camera in terza persona e pannello di debug | Angelo e i tester trovano la pattinata convincente | ✅ Completata (il controller si rifinisce a fine traguardo, se serve) |
+| **2. Pattinata** | Nello skatepark di prova (fase 1): spinta, curve, frenata, rampe, quarter, salto, atterraggio, caduta. Camera in terza persona e pannello di debug | Angelo e i tester trovano la pattinata convincente | ✅ Completata (il controller si rifinisce dopo la fase 5) |
 | **3. Grind Soul** | Aggancio alla curva, equilibrio, uscita con salto, caduta, nome del trick a schermo | Un Soul si esegue in modo affidabile su rail (metallo) e ledge (cemento) | In playtest (ADR 0007) |
-| **4. Asset veri** | Tombstoned Skatepark, avatar di Angelo, un paio di pattini, animazioni | Lo skatepark finto è sostituito e le prestazioni restano a 60 fps | In corso: greybox dell'interno del park approvato, esterno da sistemare; poi texture (maglie di recinzione e ringhiere, graffiti), avatar e pattini (ADR 0008) |
+| **4. Asset veri** | Tombstoned Skatepark, avatar di Angelo, un paio di pattini, animazioni | Lo skatepark finto è sostituito e le prestazioni restano a 60 fps | In corso: greybox del park e dei dintorni completato (ADR 0008); avatar di Angelo nel gioco, con protezioni e pattini, in posa fissa (ADR 0009); restano le animazioni, con il movimento dei vestiti (ADR 0010), e le texture del park (maglie di recinzione e ringhiere, graffiti) |
 | **5. Rifinitura** | Suoni, HUD minimo, menu essenziale | Il prototipo è pubblicato e i compagni lo possono provare | Da fare |
+
+## Rimandato a dopo la fase 5
+
+Per arrivare prima a un prototipo completo, alcune rifiniture aspettano la fine della fase 5:
+- **Controller della pattinata:** le migliorie che Angelo ha già individuato giocando.
+- **Dettagli del park e dei dintorni** emersi dopo il greybox.
+
+## Materiale per gli asset
 
 La raccolta del materiale per gli asset (foto, misure, video dei trick) procede **in parallelo** a partire dalla fase 2. Per lo skatepark vedi [riferimenti-skatepark.md](riferimenti-skatepark.md).

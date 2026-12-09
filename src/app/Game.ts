@@ -21,6 +21,7 @@ import { createCameraTuningSet } from "../view/cameraTuning";
 import { setupEnvironment } from "../view/environment";
 import { FollowCamera } from "../view/FollowCamera";
 import { LevelDebugView } from "../view/levelDebug";
+import { loadAvatar } from "../view/avatar";
 import { SkaterView } from "../view/SkaterView";
 import { type Level, loadLevel } from "../world/level";
 
@@ -56,7 +57,10 @@ export class Game {
     const scene = new Scene(engine);
     const physics = await enablePhysics(scene);
     setupEnvironment(scene);
-    const level = await loadLevel(scene, levelUrl());
+    const [level, avatar] = await Promise.all([
+      loadLevel(scene, levelUrl()),
+      loadAvatar(scene, `${import.meta.env.BASE_URL}assets/characters/angelo/angelo.glb`),
+    ]);
 
     // Servizi condivisi
     const events = new EventBus<GameEvents>();
@@ -77,7 +81,7 @@ export class Game {
         random: Math.random,
       }),
     );
-    loop.add(new SkaterView(scene, skater));
+    loop.add(new SkaterView(scene, skater, avatar));
     loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow));
     const hud = loop.add(new DebugHud(hudElement, engine, input, serviceKeys));
     hud.addLines(skaterHudLines(skater, events));

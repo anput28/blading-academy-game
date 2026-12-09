@@ -1,6 +1,6 @@
 # ADR 0008 — Scena del Tombstoned Skatepark
 
-- **Stato:** Proposto
+- **Stato:** Accettato (2026-12-09)
 - **Data:** 2026-12-06
 - **Decisore:** Angelo (Project Manager / Design Architect)
 
