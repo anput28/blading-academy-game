@@ -19,6 +19,7 @@ import bpy
 
 sys.path.append(os.path.dirname(__file__))
 from export import export_glb  # noqa: E402
+from kit import box, collection, collider, material, mesh_object, reset_scene  # noqa: E402
 
 # --- Dimensioni (metri, Z in alto, Y "avanti") ------------------------------
 GROUND_SIZE = 30.0
@@ -28,53 +29,6 @@ LEDGE = {"length": 5.0, "height": 0.45, "depth": 0.5, "x": -5.0, "y": 0.0}
 
 
 # --- Utilità -----------------------------------------------------------------
-def reset_scene() -> None:
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-
-
-def collection(name: str) -> bpy.types.Collection:
-    col = bpy.data.collections.new(name)
-    bpy.context.scene.collection.children.link(col)
-    return col
-
-
-def material(name: str, color: tuple, roughness: float = 0.8, metallic: float = 0.0) -> bpy.types.Material:
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
-    bsdf.inputs["Roughness"].default_value = roughness
-    bsdf.inputs["Metallic"].default_value = metallic
-    return mat
-
-
-def mesh_object(name: str, verts, faces, col, edges=()) -> bpy.types.Object:
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(verts, list(edges), faces)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    col.objects.link(obj)
-    return obj
-
-
-def box(name, size, center, col, mat=None) -> bpy.types.Object:
-    sx, sy, sz = (s / 2 for s in size)
-    cx, cy, cz = center
-    verts = [(cx + x * sx, cy + y * sy, cz + z * sz) for z in (-1, 1) for y in (-1, 1) for x in (-1, 1)]
-    faces = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
-    obj = mesh_object(name, verts, faces, col)
-    if mat:
-        obj.data.materials.append(mat)
-    return obj
-
-
-def collider(obj: bpy.types.Object, surface: str) -> bpy.types.Object:
-    obj["surface"] = surface
-    obj.display_type = "WIRE"
-    obj.hide_render = True
-    return obj
-
-
 def grind_line(name: str, points, col, surface: str, kind: str) -> bpy.types.Object:
     edges = [(i, i + 1) for i in range(len(points) - 1)]
     obj = mesh_object(name, points, [], col, edges)

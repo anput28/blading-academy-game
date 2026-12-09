@@ -24,8 +24,14 @@ import { LevelDebugView } from "../view/levelDebug";
 import { SkaterView } from "../view/SkaterView";
 import { type Level, loadLevel } from "../world/level";
 
-/** Luogo caricato all'avvio (fase 1: skatepark di prova). */
-const LEVEL_URL = `${import.meta.env.BASE_URL}assets/locations/test-park/test-park.glb`;
+/** Luoghi disponibili; il primo è quello di partenza. Si sceglie con `?luogo=<nome>` nell'indirizzo. */
+const LOCATIONS = ["tombstoned", "test-park"] as const;
+
+function levelUrl(): string {
+  const requested = new URLSearchParams(window.location.search).get("luogo");
+  const name = LOCATIONS.find((l) => l === requested) ?? LOCATIONS[0];
+  return `${import.meta.env.BASE_URL}assets/locations/${name}/${name}.glb`;
+}
 
 /** Tutti gli eventi del gioco: l'unione di quelli dei moduli di simulazione. */
 export type GameEvents = SkaterEvents;
@@ -50,7 +56,7 @@ export class Game {
     const scene = new Scene(engine);
     const physics = await enablePhysics(scene);
     setupEnvironment(scene);
-    const level = await loadLevel(scene, LEVEL_URL);
+    const level = await loadLevel(scene, levelUrl());
 
     // Servizi condivisi
     const events = new EventBus<GameEvents>();

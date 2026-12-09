@@ -52,10 +52,13 @@ Le convenzioni per Blender (prefissi `COL_`, `GRIND_`, `SPAWN_` e proprietà `su
    Il file viene scritto in `assets-src/locations/<luogo>/export/<luogo>.glb`.
 2. Controlla e ottimizza: `npm run assets` → `public/assets/locations/<luogo>/<luogo>.glb`.
 
-Lo skatepark di prova si rigenera da zero con:
+I luoghi generati da script si rigenerano da zero con:
 ```bash
+blender -b --factory-startup --python scripts/blender/build_tombstoned.py -- assets-src/locations/tombstoned
 blender -b --factory-startup --python scripts/blender/build_test_park.py -- assets-src/locations/test-park
 ```
+
+Il gioco parte sul Tombstoned Skatepark ([ADR 0008](docs/adr/0008-scena-tombstoned.md)); lo skatepark di prova si apre aggiungendo `?luogo=test-park` all'indirizzo.
 
 ## Struttura
 
@@ -65,7 +68,7 @@ assets-src/     materiale sorgente degli asset, solo in locale (non versionato)
 public/assets/  asset finali caricati dal gioco (GLB, texture, audio)
 content/        dati dei contenuti (JSON): parametri (tuning/), trick (tricks/), superfici (surfaces/); in futuro personaggi, pattini
 scripts/
-  blender/      esportazione da Blender e park di prova
+  blender/      esportazione da Blender e costruzione dei luoghi (Tombstoned, park di prova)
   assets/       controllo e ottimizzazione dei GLB
 src/
   app/          composizione del gioco: registra i moduli (ADR 0006)
