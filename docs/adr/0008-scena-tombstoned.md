@@ -31,7 +31,7 @@ Se più avanti arriva un rilievo sul posto (checklist in `docs/riferimenti-skate
 | Livello | Cosa contiene | Come |
 |---|---|---|
 | **Park** | Platea, rampe, funbox, ledge, recinzione | 3D completo, collisioni `COL_` e linee `GRIND_` (ADR 0004) |
-| **Contesto vicino** (circa 30 m) | Ponte con travi e pile, spalla del ponte, strade, marciapiedi, auto parcheggiate, muro del cimitero, cipressi, spiazzi abbandonati | 3D semplicissimo, **senza collisioni**, oggetti uniti per materiale (meno draw call) |
+| **Contesto vicino** (circa 30 m) | Ponte con travi e pile, spalla del ponte, isola di brecciolino attorno al park con il cordolo (che davanti all'ingresso principale curva per l'inversione delle auto e dall'altra parte finisce contro il muro della spalla), piazzale di mattoni dietro l'ingresso secondario, davanti all'ingresso principale la strada d'inversione, uno spartitraffico di brecciolino a osso, una seconda strada d'inversione e i due mezzi campi da basket recintati, strade, marciapiedi, auto parcheggiate, muro del cimitero, cipressi, spiazzi abbandonati | 3D semplicissimo, **senza collisioni**, oggetti uniti per materiale (meno draw call) |
 | **Città lontana** | Cimitero, palazzi, pilone del ponte strallato | Per ora blocchi semplici; in seguito un'immagine di sfondo a 360° ricavata da Blender |
 
 ### Disposizione
@@ -58,12 +58,14 @@ Il vero park è coperto di graffiti. Nel gioco i graffiti saranno **originali**,
 
 La recinzione del park e le ringhiere delle rampe hanno una **struttura a maglia, diversa tra loro**. Le maglie arrivano con le texture: un'immagine con le parti vuote trasparenti su pannelli piatti, non fili modellati, che costerebbero centinaia di migliaia di triangoli. Le collisioni non cambiano: restano le forme semplici di oggi.
 
+Tutti i dettagli per le texture osservati nelle foto (maglie, cordolo, brecciolino, mattoni, muro della spalla, ponte) sono raccolti in [riferimenti-skatepark.md](../riferimenti-skatepark.md#note-per-le-texture-tombstoned).
+
 ### Budget delle prestazioni
 
 | Voce | Limite | Greybox attuale |
 |---|---|---|
-| Triangoli del luogo | 500.000 (ADR 0004) | circa 26.000 |
-| Peso del GLB ottimizzato | 15 MB (ADR 0004) | 324 KB |
+| Triangoli del luogo | 500.000 (ADR 0004) | circa 60.000 (metà sono le auto parcheggiate) |
+| Peso del GLB ottimizzato | 15 MB (ADR 0004) | 521 KB |
 | Mesh grafiche | Poche decine (unione per materiale) | circa 40 |
 
 ### Scelta del luogo

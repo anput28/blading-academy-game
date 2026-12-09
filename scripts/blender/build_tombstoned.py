@@ -61,7 +61,7 @@ FENCE_HEIGHT = 2.6
 BOUNDARY_HEIGHT = 6.0  # muro invisibile lungo la recinzione: lo skater resta nel park
 
 # corner_radius: raggio del bordo del deck (e del coping) negli angoli stondati tra due rampe
-HIGH_QUARTER = {"height": 1.6, "radius": 2.4, "deck_x": (6.0, 11.0), "deck_depth": 3.5, "corner_radius": 1.0}
+HIGH_QUARTER = {"height": 1.6, "radius": 2.4, "deck_x": (6.0, 11.0), "deck_depth": 8.0, "corner_radius": 1.0}
 MINI = {"height": 1.0, "radius": 1.8, "x": (4.5, 10.5), "deck": 1.5, "flat": 2.5, "corner_radius": 0.5}
 # Funbox: rampe davanti, dietro e a destra (verso il centro) con la stessa inclinazione; a sinistra i ledge.
 FUNBOX = {"x0": -7.5, "top_width": 3.5, "height": 0.65, "bank": 2.5, "top": 4.0}
@@ -119,12 +119,28 @@ MINI_LENGTH = 4 * MINI_RUN + 2 * MINI["deck"] + MINI["flat"]
 FUNBOX_Y = CENTER_Y - FUNBOX_LENGTH / 2
 MINI_Y = CENTER_Y - MINI_LENGTH / 2
 
-# La spalla del ponte sta 2,5 m oltre la recinzione di fondo: in mezzo passa il percorso dell'ingresso secondario.
-ABUTMENT_Y = (SLAB["length"] + 2.5, SLAB["length"] + 10.5)
+# Dietro l'ingresso secondario, tra la recinzione di fondo e la spalla del ponte: prima un piazzale
+# di mattoni, poi un rettangolo di brecciolino largo quanto il muro e attaccato al muro
+# (foto altro-ingresso-skatepark-da-cimitero-).
+BEHIND = {"bricks": 4.0, "gravel": 2.0}
+ABUTMENT_Y = (SLAB["length"] + BEHIND["bricks"] + BEHIND["gravel"], SLAB["length"] + BEHIND["bricks"] + BEHIND["gravel"] + 8.0)
 BRIDGE = {"width": 26.0, "underside": 8.0, "girder_x": 6.5, "girder_depth": 1.8, "y": (-260.0, ABUTMENT_Y[0])}
-PIER_ROWS = [-4.0 - 32.0 * k for k in range(8)]
+PIER_ROWS = [-2.0 - 35.0 * k for k in range(8)]  # la prima fila poco davanti alla recinzione d'ingresso
 
 ROAD = {"gravel": 3.0, "width": 7.0, "sidewalk": 2.0}  # dal bordo della platea verso l'esterno
+# Isola di brecciolino attorno al park, chiusa da un cordolo di cemento basso. Davanti all'ingresso
+# principale il cordolo curva a semicerchio (da `round_start`): la strada ci gira attorno per fare
+# inversione e tornare alla rotatoria (foto ingresso-skatepark-da-lato-opposto-cimitero). Dall'altra parte
+# il cordolo finisce contro il muro della spalla del ponte, che ha i fianchi sulla sua stessa linea
+# (foto altro-ingresso-skatepark-da-lato-opposto-cimitero).
+ISLAND = {"half_width": SLAB["x"] + ROAD["gravel"], "round_start": 0.0, "curb_width": 0.6, "curb_height": 0.15, "far_y": ABUTMENT_Y[0]}
+# Davanti all'ingresso principale, oltre la punta dell'isola (foto esterno-avanti-ingresso-1 e -2, separatore):
+# la strada d'inversione gira attorno alla punta; poi uno spartitraffico di brecciolino a "osso" che va da
+# una strada laterale all'altra (estremità larghe e piatte con gli angoli arrotondati, lati lunghi curvi
+# verso l'interno, stretto in mezzo, speculare a destra e a sinistra); poi una seconda strada d'inversione
+# uguale alla prima, attorno alla punta tonda dell'isola dei due mezzi campi da basket recintati.
+FRONT = {"road": 7.0, "separator": 4.5, "island_end": -76.0}
+COURT = {"x": 11.0, "y": (-40.5, -57.0), "fence_height": 4.0, "hoop_x": 5.5}
 SEGMENTS = {"visual": 14, "collision": 8, "corner": 8}
 
 rng = random.Random(28)
@@ -456,19 +472,33 @@ def pipe(name, a, b, h, col, mat):
 # --- Contesto -----------------------------------------------------------------------
 def build_context(col, mats):
     x, length = SLAB["x"], SLAB["length"]
-    # Terreno, ghiaia attorno al park, piazzetta dell'ingresso principale
+    # Terreno e isola di brecciolino con il cordolo
     # quote leggermente diverse per evitare lo z-fighting con la platea (in cima a z = 0)
     box_between("ground", (-400, -400, -0.3), (400, 400, -0.06), col, mats["asphalt"])
-    box_between("gravel", (-x - ROAD["gravel"], -12, -0.1), (x + ROAD["gravel"], length + 4, -0.03), col, mats["gravel"])
-    box_between("plaza", (-6, -12, -0.1), (6, -0.05, -0.01), col, mats["bricks"])
-    for bx in (-3.0, 3.0):
-        box(f"bench_{bx}", (1.8, 0.5, 0.45), (bx, -5.0, 0.225), col, mats["ledge"])
+    isl = ISLAND
+    inside = isl["half_width"] - isl["curb_width"]
+    extrude_up("gravel", island_outline(inside, far=length), -0.1, -0.03, col, mats["gravel"])
+    bricks_end = length + BEHIND["bricks"]
+    box_between("bricks_behind", (-inside, length, -0.1), (inside, bricks_end, -0.01), col, mats["bricks"])
+    box_between("gravel_behind", (-inside, bricks_end, -0.1), (inside, ABUTMENT_Y[0], -0.03), col, mats["gravel"])
+    outer, inner = island_outline(isl["half_width"]), island_outline(inside)
+    extrude_up("island_curb", outer + inner[::-1], -0.1, isl["curb_height"], col, mats["ledge"])
+    # Davanti all'ingresso principale (zoom-ingresso-principale): guardando l'ingresso da fuori, la panchina
+    # a sinistra è parallela all'ingresso, quella a destra perpendicolare, tutte e due su un rettangolo
+    # di mattoni che parte dalla recinzione e finisce subito dopo le panchine. Un bidone tondo è attaccato
+    # alla recinzione, dal lato della panchina sinistra.
+    bench_y = -2.0
+    box_between("bricks_benches", (-4.5, bench_y - 1.2, -0.1), (4.5, 0.0, -0.01), col, mats["bricks"])
+    bench("bench_left", (-3.0, bench_y), along_x=True, col=col, mat=mats["ledge"])
+    bench("bench_right", (3.0, bench_y), along_x=False, col=col, mat=mats["ledge"])
+    bin_outline = [(-3.6 + 0.3 * math.cos(2 * math.pi * k / 16), -0.35 + 0.3 * math.sin(2 * math.pi * k / 16)) for k in range(16)]
+    trash_bin = extrude_up("trash_bin", bin_outline, 0.0, 0.9, col, mats["bin"])
+    for poly in trash_bin.data.polygons[2:]:  # fianco liscio, coperchio e fondo piatti
+        poly.use_smooth = True
 
     # Due strade lungo il park (Via Nazariantz Hrand), marciapiedi, auto parcheggiate
     for side in (-1, 1):
         edge = x + ROAD["gravel"]
-        curb_lo, curb_hi = sorted((side * edge, side * (edge + 0.2)))
-        box_between(f"curb_{side}", (curb_lo, -300, 0), (curb_hi, 300, 0.15), col, mats["ledge"])
         walk_in, walk_out = edge + ROAD["width"], edge + ROAD["width"] + ROAD["sidewalk"]
         lo, hi = sorted((side * walk_in, side * walk_out))
         box_between(f"sidewalk_{side}", (lo, -300, 0), (hi, 300, 0.15), col, mats["sidewalk"])
@@ -476,20 +506,207 @@ def build_context(col, mats):
         y = -280.0
         while y < 280:
             if rng.random() < 0.8:
-                car(f"car_{side}_{int(y)}", (car_x, y), col, mats)
+                car(f"car_{side}_{int(y)}", (car_x, y), col, mats, forward=side)  # nel senso di marcia (si guida a destra)
             y += 5.0 + rng.random() * 1.5
 
     wall_x = -(x + ROAD["gravel"] + ROAD["width"] + ROAD["sidewalk"])
     cemetery(wall_x, col, mats)
     city_side(-wall_x, col, mats)
+    front_of_entrance(col, mats)
     bridge(col, mats)
 
 
-def car(name, pos, col, mats):
+def inset(poly, d):
+    """Poligono rientrato di d verso l'interno (spigoli a punta di lancia: ok per offset piccoli)."""
+    n = len(poly)
+    area = sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n))
+    sign = 1 if area > 0 else -1
+
+    def normal(p, q):
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        length = math.hypot(dx, dy) or 1.0
+        return (-dy * sign / length, dx * sign / length)
+
+    out = []
+    for i in range(n):
+        n0, n1 = normal(poly[i - 1], poly[i]), normal(poly[i], poly[(i + 1) % n])
+        k = d / max(1 + n0[0] * n1[0] + n0[1] * n1[1], 1e-3)
+        out.append((poly[i][0] + (n0[0] + n1[0]) * k, poly[i][1] + (n0[1] + n1[1]) * k))
+    # vicino alle punte i vertici rientrati possono scavalcarsi: si tolgono quelli che invertono un lato
+    pairs = list(zip(poly, out))
+    changed = True
+    while changed and len(pairs) > 3:
+        changed = False
+        for i in range(len(pairs)):
+            (a, a2), (b, b2) = pairs[i], pairs[(i + 1) % len(pairs)]
+            if (b[0] - a[0]) * (b2[0] - a2[0]) + (b[1] - a[1]) * (b2[1] - a2[1]) < 0:
+                del pairs[(i + 1) % len(pairs)]
+                changed = True
+                break
+    return [o for _, o in pairs]
+
+
+def curbed_island(name, poly, col, mats, fill="gravel", inner=None):
+    """Isola spartitraffico: cordolo di cemento lungo il bordo e riempimento (brecciolino) dentro.
+    `inner` è il bordo del riempimento, se calcolato a parte (altrimenti il poligono rientrato)."""
+    isl = ISLAND
+    extrude_up(f"{name}_curb", poly, -0.1, isl["curb_height"], col, mats["ledge"])
+    fill_poly = inner if inner is not None else inset(poly, isl["curb_width"])
+    extrude_up(f"{name}_fill", fill_poly, 0.0, isl["curb_height"] + 0.01, col, mats[fill])
+
+
+def fence_rect(name, x0, x1, y0, y1, height, col, mats, spacing=3.0):
+    """Recinzione rettangolare: rete (pannelli semitrasparenti) su pali."""
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    for i, (a, b) in enumerate(zip(corners, corners[1:] + corners[:1])):
+        lo = (min(a[0], b[0]) - 0.01, min(a[1], b[1]) - 0.01, 0.0)
+        hi = (max(a[0], b[0]) + 0.01, max(a[1], b[1]) + 0.01, height)
+        box_between(f"{name}_mesh_{i}", lo, hi, col, mats["fence"])
+        span = math.hypot(b[0] - a[0], b[1] - a[1])
+        n = max(1, round(span / spacing))
+        for k in range(n):
+            t = k / n
+            box(f"{name}_post_{i}_{k}", (0.08, 0.08, height), (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, height / 2), col, mats["fence_post"])
+
+
+def circle_arc(center, r, a0, a1, steps=32):
+    cx, cy = center
+    return [(cx + r * math.cos(a0 + (a1 - a0) * k / steps), cy + r * math.sin(a0 + (a1 - a0) * k / steps)) for k in range(steps + 1)]
+
+
+def subdivide(poly, max_len=1.0):
+    """Spezza i lati lunghi di un poligono chiuso in tratti di al massimo max_len."""
+    out = []
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        n = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / max_len))
+        out += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
+    return out
+
+
+def chaikin(poly, iterations=3):
+    """Arrotonda gli spigoli di un poligono chiuso (taglio degli angoli di Chaikin)."""
+    for _ in range(iterations):
+        out = []
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            out += [(0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]), (0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1])]
+        poly = out
+    return poly
+
+
+def front_of_entrance(col, mats):
+    """Strada d'inversione, spartitraffico a osso, seconda strada d'inversione e isola dei campi da basket."""
+    f = FRONT
+    w = ISLAND["half_width"]  # le strade laterali iniziano qui
+    r1 = w + f["road"]  # bordo esterno delle due strade d'inversione
+    y_court = -(2 * r1 + f["separator"])  # centro della punta tonda dell'isola dei campi
+
+    def bone(r, half_width):
+        """Contorno dello spartitraffico: archi attorno alle due punte (raggio r), estremità piatte a ±half_width."""
+        a = math.acos(half_width / r)
+        north = circle_arc((0.0, 0.0), r, math.pi + a, 2 * math.pi - a, 24)  # attorno alla punta del park
+        south = circle_arc((0.0, y_court), r, a, math.pi - a, 24)  # attorno alla punta dell'isola dei campi
+        return chaikin(subdivide(north + south, 1.5), 2)
+
+    cw = ISLAND["curb_width"]
+    curbed_island("separator", bone(r1, w), col, mats, inner=bone(r1 + cw, w - cw))
+
+    tip = circle_arc((0.0, y_court), w, 0.0, math.pi)
+    curbed_island("court_island", tip + [(-w, f["island_end"]), (w, f["island_end"])], col, mats)
+
+    c = COURT
+    (cy0, cy1), cx = c["y"], c["x"]
+    box_between("court", (-cx, cy1, 0.0), (cx, cy0, ISLAND["curb_height"] + 0.03), col, mats["court"])
+    fence_rect("court_fence", -cx, cx, cy1, cy0, c["fence_height"], col, mats)
+    for hx in (-c["hoop_x"], c["hoop_x"]):  # due mezzi campi affiancati, canestri verso l'ingresso del park
+        base = cy1 + 0.6
+        box(f"hoop_post_{hx}", (0.15, 0.15, 3.3), (hx, base, 1.65), col, mats["hoop"])
+        box(f"hoop_arm_{hx}", (0.1, 1.0, 0.1), (hx, base + 0.5, 3.2), col, mats["hoop"])
+        box(f"hoop_board_{hx}", (1.8, 0.05, 1.05), (hx, base + 1.0, 3.35), col, mats["car_white"])
+
+
+def bench(name, center, along_x, col, mat, length=1.8, depth=0.5, height=0.45, seat=0.1, leg=0.25):
+    """Panchina di cemento vuota al centro (foto panchina): una lastra di seduta su due blocchi alle estremità."""
+    cx, cy = center
+
+    def part(suffix, offset, size_along, z0, z1):
+        sx, sy = (size_along, depth) if along_x else (depth, size_along)
+        ox, oy = (offset, 0.0) if along_x else (0.0, offset)
+        box_between(f"{name}_{suffix}", (cx + ox - sx / 2, cy + oy - sy / 2, z0), (cx + ox + sx / 2, cy + oy + sy / 2, z1), col, mat)
+
+    part("seat", 0.0, length, height - seat, height)
+    for side, label in ((-1, "a"), (1, "b")):
+        part(f"leg_{label}", side * (length - leg) / 2, leg, 0.0, height - seat)
+
+
+def island_outline(half_width, far=None, steps=40):
+    """Bordo dell'isola in pianta, a distanza `half_width` dall'asse: lungo il lato del cimitero
+    fino all'inizio della curva, semicerchio davanti all'ingresso principale, poi lungo il lato città
+    fino a `far` (di solito il muro della spalla)."""
+    y0, far = ISLAND["round_start"], ISLAND["far_y"] if far is None else far
+    arc = [
+        (half_width * math.cos(math.pi * (1 + k / steps)), y0 + half_width * math.sin(math.pi * (1 + k / steps)))
+        for k in range(steps + 1)
+    ]
+    return [(-half_width, far), *arc, (half_width, far)]
+
+
+# Auto parcheggiate: tre sagome viste di lato (s dal retro al muso, z da terra). La carrozzeria arriva
+# alla linea dei finestrini, sopra c'è l'abitacolo vetrato con il tetto; ruote tonde sotto.
+CAR_MODELS = {
+    "utilitaria": {
+        "length": 3.9, "wheels": (0.65, 3.2), "wheel_radius": 0.3,
+        "body": [(0.05, 0.22), (0.0, 0.4), (0.0, 0.95), (2.75, 0.95), (3.7, 0.82), (3.9, 0.68), (3.9, 0.38), (3.8, 0.22)],
+        "glass": [(0.08, 0.94), (0.3, 1.42), (2.1, 1.45), (2.85, 0.94)],
+    },
+    "berlina": {
+        "length": 4.5, "wheels": (0.8, 3.65), "wheel_radius": 0.31,
+        "body": [(0.05, 0.22), (0.0, 0.4), (0.0, 0.8), (0.15, 0.9), (1.0, 0.93), (3.3, 0.95), (4.25, 0.84), (4.5, 0.7), (4.5, 0.38), (4.4, 0.22)],
+        "glass": [(0.95, 0.92), (1.55, 1.4), (2.75, 1.42), (3.35, 0.94)],
+    },
+    "suv": {
+        "length": 4.4, "wheels": (0.8, 3.55), "wheel_radius": 0.36,
+        "body": [(0.05, 0.28), (0.0, 0.45), (0.0, 1.05), (3.3, 1.05), (4.2, 0.95), (4.4, 0.8), (4.4, 0.45), (4.3, 0.28)],
+        "glass": [(0.05, 1.04), (0.2, 1.62), (2.6, 1.65), (3.35, 1.04)],
+    },
+}
+CAR_WIDTH = {"body": 1.75, "glass": 1.6, "roof": 1.64, "wheel": 0.2}
+car_rng = random.Random(7)  # generatore a parte: non cambia la disposizione casuale del resto del contesto
+
+
+def car(name, pos, col, mats, forward=1):
+    """Auto parcheggiata lungo Y, con il muso verso +Y (forward = 1) o verso -Y (forward = -1)."""
     x, y = pos
     color = mats[rng.choice(["car_white", "car_grey", "car_dark", "car_blue", "car_red"])]
-    box(f"{name}_body", (1.75, 4.0, 0.75), (x, y, 0.55), col, color)
-    box(f"{name}_cabin", (1.6, 2.1, 0.6), (x, y - 0.2, 1.2), col, mats["glass"])
+    model = CAR_MODELS[car_rng.choice(list(CAR_MODELS))]
+    rear = y - forward * model["length"] / 2
+    normal = (0, forward)
+
+    def across(width):
+        return (x - width / 2, rear), (x + width / 2, rear)
+
+    prism(f"{name}_body", model["body"], *across(CAR_WIDTH["body"]), normal, col, color)
+    prism(f"{name}_glass", model["glass"], *across(CAR_WIDTH["glass"]), normal, col, mats["glass"])
+    (s1, z1), (s2, z2) = model["glass"][1], model["glass"][2]
+    roof = [(s1 + 0.05, z1 - 0.05), (s2 - 0.05, z2 - 0.05), (s2, z2 + 0.02), (s1, z1 + 0.02)]
+    prism(f"{name}_roof", roof, *across(CAR_WIDTH["roof"]), normal, col, color)
+    r, w = model["wheel_radius"], CAR_WIDTH["wheel"]
+    for i, s in enumerate(model["wheels"]):
+        for side in (-1, 1):
+            wx = x + side * (CAR_WIDTH["body"] / 2 + 0.02 - w / 2)
+            wheel(f"{name}_wheel_{i}_{side}", (wx, rear + forward * s, r), r, w, col, mats["tire"])
+
+
+def wheel(name, center, radius, width, col, mat, sides=12):
+    """Ruota: cilindro con l'asse lungo X, fianco liscio."""
+    cx, cy, cz = center
+    ring = [(cy + radius * math.cos(2 * math.pi * k / sides), cz + radius * math.sin(2 * math.pi * k / sides)) for k in range(sides)]
+    verts = [(cx - width / 2, py, pz) for py, pz in ring] + [(cx + width / 2, py, pz) for py, pz in ring]
+    sides_faces = [(k, (k + 1) % sides, sides + (k + 1) % sides, sides + k) for k in range(sides)]
+    caps = [tuple(range(sides - 1, -1, -1)), tuple(range(sides, 2 * sides))]
+    obj = fix_normals(mesh_object(name, verts, sides_faces + caps, col, mat=mat))
+    for poly in obj.data.polygons[:sides]:
+        poly.use_smooth = True
+    return obj
 
 
 def cemetery(wall_x, col, mats):
@@ -577,8 +794,10 @@ def bridge(col, mats):
             pier(f"pier_{int(py)}_{side}", (side * b["girder_x"], py), z - b["girder_depth"], col, mats)
     # spalla dietro l'ingresso secondario e rilevato che scende
     a0, a1 = ABUTMENT_Y
-    box_between("abutment", (-half - 1, a0, 0), (half + 1, a1, z + 0.6), col, mats["wall"])
-    prism("embankment", [(0.0, 0.0), (0.0, z + 0.6), (120.0, 0.0)], (-half - 1, a1), (half + 1, a1), (0, 1), col, mats["wall"])
+    # i fianchi della spalla sono sulla linea esterna del cordolo, che finisce proprio contro il muro
+    wall = ISLAND["half_width"]
+    box_between("abutment", (-wall, a0, 0), (wall, a1, z + 0.6), col, mats["wall"])
+    prism("embankment", [(0.0, 0.0), (0.0, z + 0.6), (120.0, 0.0)], (-wall, a1), (wall, a1), (0, 1), col, mats["wall"])
     # pilone strallato in lontananza (riferimento visivo verso sud)
     py = y0 - 20
     prism("pylon", [(-2.0, 0.0), (2.0, 0.0), (10.0, 85.0), (7.0, 85.0)], (-1.5, py), (1.5, py), (0, -1), col, mats["building_white"])
@@ -615,6 +834,10 @@ def _materials():
         "metal": m("metal", (0.55, 0.57, 0.6), roughness=0.4),
         "fence": m("fence", (0.45, 0.47, 0.48), roughness=0.6, alpha=0.25),
         "fence_post": m("fence_post", (0.4, 0.42, 0.43), roughness=0.5),
+        "bin": m("bin", (0.16, 0.17, 0.18), roughness=0.6),
+        "tire": m("tire", (0.06, 0.06, 0.06), roughness=0.9),
+        "court": m("court", (0.36, 0.38, 0.4), roughness=0.9),
+        "hoop": m("hoop", (0.15, 0.25, 0.5), roughness=0.5),
         "asphalt": m("asphalt", (0.27, 0.27, 0.28), roughness=0.95),
         "gravel": m("gravel", (0.72, 0.7, 0.66), roughness=1.0),
         "bricks": m("bricks", (0.6, 0.55, 0.5), roughness=0.95),

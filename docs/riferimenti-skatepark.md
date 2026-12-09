@@ -64,3 +64,26 @@ Il park è il luogo dove ci si allena: un rilievo diretto vale più di qualsiasi
 **5. Aspetto**
 - [ ] Foto ravvicinate di cemento, coping, ringhiere, graffiti e scritte, pavimento sotto il ponte (per scegliere le texture).
 - [ ] Una foto della luce in un giorno normale (il ponte fa ombra: conta per l'illuminazione).
+
+## Note per le texture (Tombstoned)
+
+Dettagli osservati nelle foto e decisi durante il greybox (ADR 0008). Servono quando passeremo da forme grigie a materiali veri. Tra parentesi la foto di riferimento in `assets-src/locations/tombstoned/`.
+
+**Park**
+- **Recinzione esterna e ringhiere delle rampe:** tutte e due a maglia, ma **diverse tra loro**. La recinzione è una rete a rombi su pali; le ringhiere sui deck hanno una maglia più fitta, a griglia (lato-skatepark-da-cimitero-1, zoom-ingresso-principale). Si fanno con un'immagine con le parti vuote trasparenti su pannelli piatti, non con fili modellati. Le collisioni restano quelle di oggi.
+- **Rampe e platea:** cemento grigio, coperto di **graffiti originali** nello stesso stile di quelli veri, mai copie dei pezzi reali.
+- **Coping:** tubi metallici tondi.
+- **Panchine e bidone:** davanti all'ingresso principale due panchine di cemento chiaro, vuote al centro: una lastra di seduta su due blocchi alle estremità (panchina), vicine alla recinzione, su un rettangolo di mattoni che va dalla recinzione a subito dopo le panchine (guardando l'ingresso da fuori, quella a sinistra parallela all'ingresso, quella a destra perpendicolare), e un bidone dell'immondizia cilindrico scuro attaccato alla recinzione, dal lato della panchina di sinistra (zoom-ingresso-principale).
+
+**Intorno al park**
+- **Cordolo:** cemento chiaro a blocchi con i giunti a intervalli regolari, sporco e con qualche crepa. Largo 60 cm (lato-skatepark-da-cimitero-1, lato-skatepark-da-lato-opposto-cimitero-1).
+- **Brecciolino:** ghiaia chiara, bianco-grigia. Sul lato città ha una striscia d'erba e ciuffi lungo il cordolo; davanti all'ingresso principale è un grande spiazzo con le due pile del ponte (ingresso-skatepark-da-lato-opposto-cimitero, zoom-ingresso-principale).
+- **Piazzale dietro l'ingresso secondario:** mattoncini autobloccanti grigio-marroni, con erba tra le fughe; poi una striscia di brecciolino attaccata al muro della spalla, con pallet e rifiuti (altro-ingresso-skatepark-da-cimitero-).
+- **Davanti all'ingresso principale** (esterno-avanti-ingresso-1 e -2): oltre la punta curva dell'isola, la strada d'inversione, uno spartitraffico di brecciolino con cordolo a forma di osso, da una strada laterale all'altra: estremità larghe con gli angoli arrotondati, lati curvi verso l'interno, molta erba alta con fiori gialli (separatore; a terra una zebratura bianca davanti alle estremità), poi una seconda strada d'inversione e un'isola con cordolo e due mezzi campi da basket. I campi hanno una recinzione alta a rete, il fondo di asfalto grigio, pali dei canestri blu e tabelloni bianchi. Sugli spigoli: cartelli di dare precedenza, direzione obbligatoria e divieto d'accesso.
+- **Muro della spalla del ponte:** rivestito di lastre chiare rettangolari sfalsate, con graffiti e tag in basso (altro-ingresso-skatepark-da-lato-opposto-cimitero).
+
+**Ponte e strada**
+- **Ponte:** impalcato e travi di cemento grigio chiaro, travi metalliche reticolari sotto, barriere antirumore rosso-arancio con pannelli trasparenti in alto. Le pile sono cilindri di cemento chiaro con graffiti alla base.
+- **Muro del cimitero:** intonaco chiaro con un motivo a linee ondulate, cipressi dietro (ingresso-skatepark-da-lato-opposto-cimitero).
+- **Strada:** asfalto grigio con strisce pedonali e la scritta "Via Nazariantz Hrand" a terra (lato-skatepark-da-lato-opposto-cimitero-1).
+- **Oggetti da aggiungere più avanti** (non texture): lampioni alti, cartelli di divieto d'accesso, senso unico e attraversamento pedonale, un paletto di ghisa sul piazzale dietro l'ingresso secondario.
