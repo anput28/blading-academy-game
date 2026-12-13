@@ -1588,11 +1588,6 @@ SKATE = {
 }
 
 
-def skate_stack():
-    """Dalla pianta del piede a terra: piastra, telaio e la parte di ruota sotto il telaio."""
-    return -(SKATE["frame"]["bottom"] - SKATE["wheel"]["below"])
-
-
 def build_skate(side, arm, limb, mats):
     SHELL, SOUL, FRAME, WHEEL, HUB, STRAP, LINER, LACE = range(8)
     o = SKATE
@@ -1823,57 +1818,309 @@ def skates(arm, bvhs):
     return parts
 
 
-# --- posa ---------------------------------------------------------------------------------------
+# --- animazioni (ADR 0011) ----------------------------------------------------------------------
+#
+# Ogni posa è scritta con pochi numeri, nel riferimento del corpo: x verso sinistra, y in avanti,
+# z in su (metri e gradi). Per i due lati (piedi, ginocchia, braccia) i numeri sono "verso
+# fuori": x = distanza dal centro, yaw = punta in fuori, roll = sullo spigolo interno.
+# Le ruote toccano terra a z = 0 (lift le alza). Il piede sinistro è quello avanti.
+#
+#   drop     quanto il bacino scende rispetto alle gambe dritte sui pattini
+#   hips     (x, y) spostamento del bacino; hips_rot (pitch avanti, yaw a sinistra, roll a destra)
+#   spine    (pitch avanti, yaw a sinistra, roll) distribuiti sulle tre vertebre; head come spine
+#   feet     lato: (x fuori, y avanti, yaw fuori, roll interno, lift)
+#   knees    lato: rotazione del ginocchio verso fuori (gradi)
+#   arms     lato: (direzione del braccio, direzione dell'avambraccio), come (fuori, avanti, su)
+#   fists    lato: quanto la mano è chiusa a pugno (0 aperta, 1 pugno)
 
-def stance_action(arm):
-    """Posa da pattinata (dal video): ginocchia piegate, busto un po' in avanti, braccia lungo i
-    fianchi e un po' aperte. Un'azione di un fotogramma, ripetuta nel gioco finché non ci sono
-    le animazioni vere."""
+FPS = 30
+
+STANCE = dict(
+    drop=0.09, hips=(0.0, -0.03), hips_rot=(0, 0, 0), spine=(8, 0, 0), head=(-5, 0, 0),
+    feet={"l": (0.15, 0.04, 4, 0, 0), "r": (0.15, -0.04, 4, 0, 0)},
+    knees={"l": 4, "r": 4},
+    arms={"l": ((0.3, -0.03, -1), (0.27, 0.06, -1)), "r": ((0.3, -0.03, -1), (0.27, 0.06, -1))},
+    fists={"l": 0, "r": 0},
+)
+
+
+def pose(base=STANCE, **changes):
+    """Una posa: quella di base con alcune voci cambiate (per i lati si cambia il lato intero)."""
+    p = {k: (dict(v) if isinstance(v, dict) else v) for k, v in base.items()}
+    for k, v in changes.items():
+        if isinstance(v, dict):
+            p[k].update(v)
+        else:
+            p[k] = v
+    return p
+
+
+def mirror(p, keep=()):
+    """La stessa posa sull'altro lato (scambia sinistra e destra); keep: voci da non specchiare."""
+    q = pose(p)
+    for k in ("feet", "knees", "arms", "fists"):
+        q[k] = {"l": p[k]["r"], "r": p[k]["l"]}
+    q["hips"] = (-p["hips"][0], p["hips"][1])
+    q["hips_rot"] = (p["hips_rot"][0], -p["hips_rot"][1], -p["hips_rot"][2])
+    for k in ("spine", "head"):
+        if k not in keep:
+            q[k] = (p[k][0], -p[k][1], -p[k][2])
+    return q
+
+
+def swing(angle):
+    """Braccio piegato a 90 gradi che oscilla: angle è quanto il braccio va avanti (gradi,
+    negativo indietro); l'avambraccio resta ad angolo retto, rivolto in avanti."""
+    a = math.radians(angle)
+    return ((0.15, math.sin(a), -math.cos(a)), (0.08, math.cos(a), math.sin(a)))
+
+
+def push_poses():
+    """Spinta in avanti: il peso su un pattino che scorre dritto, l'altro spinge in fuori e
+    indietro sullo spigolo interno, si alza e torna sotto il corpo. Metà ciclo con il sinistro.
+    Busto sempre un po' in avanti, pugni chiusi, braccia piegate a 90 gradi che oscillano al
+    contrario delle gambe: quando il sinistro spinge indietro il braccio destro va avanti."""
+    lean = dict(spine=(15, 0, 0), head=(-10, 0, 0), fists={"l": 1, "r": 1})
+    glide_r = pose(drop=0.12, hips=(-0.06, 0.0), hips_rot=(0, -4, 0), **lean,
+                   feet={"l": (0.15, 0.02, 6, 0, 0), "r": (0.12, 0.0, 4, 0, 0)},
+                   arms={"l": swing(0), "r": swing(0)})
+    out_l = pose(glide_r, drop=0.17, hips=(-0.1, 0.02), hips_rot=(0, -8, 0),
+                 feet={"l": (0.42, -0.24, 40, 18, 0), "r": (0.09, 0.02, 3, 0, 0)},
+                 knees={"l": 10, "r": 2},
+                 arms={"l": swing(-40), "r": swing(40)})
+    back_l = pose(glide_r, drop=0.13, hips=(-0.04, 0.0),
+                  feet={"l": (0.22, -0.06, 14, 0, 0.06), "r": (0.11, 0.01, 3, 0, 0)},
+                  arms={"l": swing(-18), "r": swing(18)})
+    half = [(0.0, glide_r), (0.3, out_l), (0.5, back_l)]
+    cycle = 1.4
+    keys = half + [(t + cycle / 2, mirror(p)) for t, p in half] + [(cycle, glide_r)]
+    return keys
+
+
+def push_fakie_poses():
+    """Spinta all'indietro a "C": i piedi restano a terra; a turno un tallone spinge in fuori
+    con la punta in dentro, poi torna. Il busto e la testa guardano dietro, oltre la spalla
+    sinistra."""
+    look = dict(spine=(10, 20, 0), head=(-5, 45, 0))
+    mid = pose(drop=0.12, hips=(0.0, 0.02), **look,
+               feet={"l": (0.15, 0.02, 2, 0, 0), "r": (0.15, -0.02, 2, 0, 0)},
+               arms={"l": ((0.4, 0.05, -1), (0.35, 0.4, -1)), "r": ((0.4, 0.15, -1), (0.3, 0.5, -1))})
+    cut_l = pose(mid, drop=0.14, hips=(-0.05, 0.02),
+                 feet={"l": (0.30, 0.14, -22, 12, 0), "r": (0.13, -0.01, 2, 0, 0)},
+                 knees={"l": -6, "r": 4})
+    half = [(0.0, mid), (0.35, cut_l)]
+    cycle = 1.4
+    keys = half + [(t + cycle / 2, mirror(p, keep=("spine", "head"))) for t, p in half] + [(cycle, mid)]
+    return keys
+
+
+def brake_pose():
+    """Frenata a T in avanti: il sinistro davanti porta il peso, il destro è trascinato dietro
+    di traverso, a T contro il tallone del sinistro."""
+    return pose(drop=0.15, hips=(0.0, -0.02), hips_rot=(0, -40, 0), spine=(15, 28, 0), head=(-8, 10, 0),
+                feet={"l": (0.02, 0.14, 2, 0, 0), "r": (0.07, -0.07, 90, 4, 0)},
+                knees={"l": 6, "r": 0},
+                arms={"l": ((0.45, 0.25, -1), (0.3, 0.7, -0.5)), "r": ((0.5, -0.15, -1), (0.35, 0.2, -1))})
+
+
+def brake_fakie_pose():
+    """Frenata a T all'indietro: il peso sul destro, che va avanti nella marcia (dietro al
+    corpo); il sinistro è trascinato di traverso davanti al corpo, a T contro la punta del
+    destro. Si guarda dietro, oltre la spalla sinistra."""
+    return pose(drop=0.15, hips=(0.0, 0.02), hips_rot=(0, 40, 0), spine=(12, 10, 0), head=(-5, 50, 0),
+                feet={"l": (0.07, 0.07, 90, 4, 0), "r": (0.02, -0.14, 2, 0, 0)},
+                knees={"l": 0, "r": 6},
+                arms={"l": ((0.5, 0.2, -1), (0.35, 0.5, -1)), "r": ((0.45, -0.1, -1), (0.3, 0.3, -1))})
+
+
+ACTIONS = {
+    # nome: (pose con il tempo in secondi, ciclo)
+    "stance": ([(0.0, STANCE), (1.5, pose(drop=0.1, spine=(9.5, 0, 0), head=(-6, 0, 0))), (3.0, STANCE)], True),
+    "push": (push_poses(), True),
+    "push_fakie": (push_fakie_poses(), True),
+    "brake": ([(0.0, brake_pose()), (1.0, brake_pose())], True),
+    "brake_fakie": ([(0.0, brake_fakie_pose()), (1.0, brake_fakie_pose())], True),
+}
+
+
+# Le ossa che le pose muovono: solo queste finiscono nelle azioni, così il file resta leggero
+# (mani e clavicole restano ferme). Le dita sono in tutte le azioni, anche dove la mano è aperta:
+# nel gioco un'azione con peso zero non tocca le ossa, e il pugno resterebbe chiuso.
+FINGERS = ("index", "middle", "ring", "pinky", "thumb")
+ANIMATED = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head"] + [
+    f"{b}_{s}" for s in "lr" for b in ("upperarm", "lowerarm", "thigh", "calf", "foot")] + [
+    f"{f}_0{k}_{s}" for s in "lr" for f in FINGERS for k in (1, 2, 3)]
+
+
+class Poser:
+    """Mette lo scheletro in una posa: bacino e busto ruotati, gambe con un IK a due ossa che
+    porta i pattini nel punto voluto, braccia puntate."""
+
+    def __init__(self, arm):
+        self.arm = arm
+        self.pb = arm.pose.bones
+        for b in self.pb:
+            b.rotation_mode = "QUATERNION"
+        self.clear()
+        self.rest = {b.name: b.matrix.copy() for b in self.pb}
+        self.contact = {}
+        for s in "lr":
+            sk = obj(f"skate_{s}")
+            pts = [sk.matrix_world @ v.co for v in sk.data.vertices]
+            zmin = min(p.z for p in pts)
+            low = [p for p in pts if p.z < zmin + 0.003]
+            c = sum(low, Vector()) / len(low)
+            self.contact[s] = Vector((c.x, c.y, zmin))
+        self.ground = -self.contact["l"].z  # di quanto sale tutto perché le ruote stiano a z = 0
+        head = lambda n: self.rest[n].translation
+        # il palmo a riposo guarda verso la coscia; si salva l'asse del pugno nel riferimento della mano
+        self.palm = {}
+        for s in "lr":
+            knuckles = head(f"pinky_01_{s}") - head(f"index_01_{s}")
+            d = self.rest[f"middle_01_{s}"].to_3x3() @ Vector((0, 1, 0))
+            palm = knuckles.cross(d).normalized()
+            if palm.x * (1 if s == "l" else -1) > 0:
+                palm = -palm
+            # asse di piegatura delle dita: la linea delle nocche, girata in modo che le dita
+            # vadano verso il palmo; uno solo per tutte le dita, così si chiudono insieme
+            axis = palm.cross(d.normalized()).normalized()
+            to_hand = self.rest[f"hand_{s}"].to_3x3().inverted()
+            self.palm[s] = (to_hand @ axis, to_hand @ palm)
+        self.thigh = (head("calf_l") - head("thigh_l")).length
+        self.calf = (head("foot_l") - head("calf_l")).length
+        self.straight = head("thigh_l").z - head("foot_l").z
+
+    def clear(self):
+        for b in self.pb:
+            b.location = (0, 0, 0)
+            b.rotation_quaternion = (1, 0, 0, 0)
+            b.scale = (1, 1, 1)
+        bpy.context.view_layer.update()
+
+    def turn(self, name, rot, pivot=None):
+        """Ruota un osso (e i suoi figli) nel mondo attorno alla sua testa."""
+        b = self.pb[name]
+        m = b.matrix.copy()
+        c = m.translation if pivot is None else pivot
+        b.matrix = Matrix.Translation(c) @ rot.to_4x4() @ Matrix.Translation(-c) @ m
+        bpy.context.view_layer.update()
+
+    def aim(self, name, direction):
+        b = self.pb[name]
+        m = b.matrix.copy()
+        cur = (m.to_3x3() @ Vector((0, 1, 0))).normalized()
+        q = cur.rotation_difference(Vector(direction).normalized())
+        b.matrix = Matrix.Translation(m.translation) @ q.to_matrix().to_4x4() @ m.to_3x3().to_4x4()
+        bpy.context.view_layer.update()
+
+    @staticmethod
+    def euler(pitch, yaw, roll):
+        r = math.radians
+        # avanti è -Y: pitch avanti = rotazione attorno a +X; yaw a sinistra = attorno a +Z
+        return (Matrix.Rotation(r(yaw), 3, "Z") @ Matrix.Rotation(r(pitch), 3, "X") @ Matrix.Rotation(r(roll), 3, "Y"))
+
+    def foot_matrix(self, s, spec):
+        x, y, yaw, roll, lift = spec
+        side = 1 if s == "l" else -1
+        r = math.radians
+        rot = (Matrix.Rotation(r(side * yaw), 3, "Z") @ Matrix.Rotation(r(-side * roll), 3, "Y")).to_4x4()
+        target = Vector((side * x, -y, lift))
+        c0 = self.contact[s]
+        return Matrix.Translation(target) @ rot @ Matrix.Translation(-c0) @ self.rest[f"foot_{s}"]
+
+    def apply(self, p):
+        self.clear()
+        hx, hy = p["hips"]
+        pel = self.pb["pelvis"]
+        m = pel.matrix.copy()
+        m.translation += Vector((hx, -hy, self.ground - p["drop"]))
+        pel.matrix = m
+        bpy.context.view_layer.update()
+        self.turn("pelvis", self.euler(*p["hips_rot"]))
+        for i, w in enumerate((0.3, 0.35, 0.35)):
+            self.turn(f"spine_0{i + 1}", self.euler(*(w * v for v in p["spine"])))
+        for n, w in (("neck_01", 0.4), ("head", 0.6)):
+            self.turn(n, self.euler(*(w * v for v in p["head"])))
+        yaw = math.radians(p["hips_rot"][1] + p["spine"][1])
+        body = Matrix.Rotation(yaw, 3, "Z")
+        for s in "lr":
+            side = 1 if s == "l" else -1
+            for bone, d in zip(("upperarm", "lowerarm"), p["arms"][s]):
+                self.aim(f"{bone}_{s}", body @ Vector((side * d[0], -d[1], d[2])))
+        for s in "lr":
+            self.fist(s, p["fists"][s])
+        for s in "lr":
+            self.leg(s, p["feet"][s], p["knees"][s])
+
+    # piegatura delle falangi nel pugno (gradi): nocca, falange media, punta
+    CURL = {"index": (88, 105, 70), "middle": (92, 105, 70), "ring": (95, 105, 70), "pinky": (98, 105, 70),
+            "thumb": (35, 30, 35)}
+
+    def fist(self, s, amount):
+        """Chiude la mano: ogni dito si piega verso il palmo attorno alla linea delle nocche."""
+        if amount <= 0:
+            return
+        m = lambda n: self.pb[n].matrix
+        hand = m(f"hand_{s}").to_3x3()
+        axis = (hand @ self.palm[s][0]).normalized()
+        for finger, angles in self.CURL.items():
+            for k, ang in enumerate(angles, start=1):
+                name = f"{finger}_0{k}_{s}"
+                if finger == "thumb":
+                    # il pollice si chiude sopra le dita, verso il palmo
+                    td = (m(name).to_3x3() @ Vector((0, 1, 0))).normalized()
+                    axis = (-td.cross(hand @ self.palm[s][1])).normalized()
+                self.turn(name, Matrix.Rotation(math.radians(ang * amount), 3, axis))
+
+    def leg(self, s, spec, knee_out):
+        side = 1 if s == "l" else -1
+        fm = self.foot_matrix(s, spec)
+        hip = self.pb[f"thigh_{s}"].matrix.translation.copy()
+        ankle = fm.translation.copy()
+        a, b = self.thigh, self.calf
+        d_vec = ankle - hip
+        d = d_vec.length
+        if d > a + b - 1e-4:
+            print(f"[anim] gamba {s} troppo corta di {(d - a - b) * 100:.1f} cm")
+            d = a + b - 1e-4
+        u = d_vec.normalized()
+        toe = (fm.to_3x3() @ Vector((0, 1, 0)))  # l'asse del piede va verso la punta
+        toe.z = 0
+        pole = Matrix.Rotation(math.radians(side * knee_out), 3, u) @ toe.normalized()
+        pole = (pole - u * pole.dot(u)).normalized()
+        along = (a * a - b * b + d * d) / (2 * d)
+        h = math.sqrt(max(a * a - along * along, 0.0))
+        knee = hip + u * along + pole * h
+        self.aim(f"thigh_{s}", knee - hip)
+        self.aim(f"calf_{s}", ankle - self.pb[f"calf_{s}"].matrix.translation)
+        self.pb[f"foot_{s}"].matrix = fm
+        bpy.context.view_layer.update()
+
+
+def make_actions(arm):
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode="POSE")
-    pose = arm.pose.bones
-
-    def aim(name, direction, keep_world=False):
-        pb = pose[name]
-        bpy.context.view_layer.update()
-        current = pb.matrix.copy()
-        rest_dir = (current.to_3x3() @ Vector((0, 1, 0))).normalized()
-        turn = rest_dir.rotation_difference(Vector(direction).normalized())
-        rot = turn.to_matrix().to_4x4() @ current.to_3x3().to_4x4()
-        pb.matrix = Matrix.Translation(current.translation) @ rot
-
-    feet_before = {s: pose[f"foot_{s}"].matrix.copy() for s in ("l", "r")}
-    aim("spine_01", (0, -0.12, 1))
-    aim("neck_01", (0, -0.05, 1))
-    aim("head", (0, 0.05, 1))
-    for s, x in (("l", 1), ("r", -1)):
-        aim(f"thigh_{s}", (0.07 * x, -0.62, -1))
-        aim(f"calf_{s}", (0.03 * x, 0.42, -1))
-        aim(f"upperarm_{s}", (0.32 * x, 0.04, -1))
-        aim(f"lowerarm_{s}", (0.22 * x, -0.45, -1))
-        # piedi piatti a terra come nella posa di riposo
-        bpy.context.view_layer.update()
-        pb = pose[f"foot_{s}"]
-        pb.matrix = Matrix.Translation(pb.matrix.translation) @ feet_before[s].to_3x3().to_4x4()
-    bpy.context.view_layer.update()
-    # Abbassa il bacino finché i piedi tornano a terra
-    drop = min(feet_before[s].translation.z - pose[f"foot_{s}"].matrix.translation.z for s in ("l", "r"))
-    pelvis = pose["pelvis"]
-    m = pelvis.matrix.copy()
-    m.translation.z += drop + skate_stack()  # le ruote a terra
-    pelvis.matrix = m
-    bpy.context.view_layer.update()
-
-    action = bpy.data.actions.new("stance")
+    poser = Poser(arm)
     arm.animation_data_create()
-    arm.animation_data.action = action
-    for pb in pose:
-        pb.keyframe_insert("location", frame=1)
-        pb.keyframe_insert("rotation_quaternion", frame=1)
-        pb.keyframe_insert("location", frame=2)
-        pb.keyframe_insert("rotation_quaternion", frame=2)
+    for name, (keys, cyclic) in ACTIONS.items():
+        action = bpy.data.actions.new(name)
+        action.use_fake_user = True
+        arm.animation_data.action = action
+        last = {}
+        for t, p in keys:
+            poser.apply(p)
+            frame = 1 + round(t * FPS)
+            for b in (poser.pb[n] for n in ANIMATED):
+                q = b.rotation_quaternion.copy()
+                if b.name in last and last[b.name].dot(q) < 0:
+                    b.rotation_quaternion = -q
+                last[b.name] = b.rotation_quaternion.copy()
+                b.keyframe_insert("location", frame=frame)
+                b.keyframe_insert("rotation_quaternion", frame=frame)
+        print(f"[anim] {name}: {len(keys)} pose, {keys[-1][0]:.2f} s")
+    arm.animation_data.action = bpy.data.actions["stance"]
+    poser.clear()
     bpy.ops.object.mode_set(mode="OBJECT")
-    print(f"[avatar] posa: bacino abbassato di {-drop * 100:.1f} cm")
 
 
 # --- esportazione -------------------------------------------------------------------------------
@@ -1911,7 +2158,11 @@ def main():
             o.name = o.name.replace("angelo.angelo.", "").replace("angelo.", "").replace("male1591", "body")
     arm.name = "angelo"
 
-    stance_action(arm)
+    make_actions(arm)
+    export(arm)
+
+
+def export(arm):
     report("avatar")
 
     folder = out_dir()
@@ -1923,9 +2174,19 @@ def main():
         export_apply=True,
         export_animations=True,
         export_animation_mode="ACTIONS",
+        export_optimize_animation_size=True,
+        export_optimize_animation_keep_anim_armature=False,  # niente canali fermi (dita, mani)
         export_yup=True,
     )
     print("[export] scritto", os.path.join(folder, "export", "angelo.glb"))
 
 
-main()
+if "--animazioni" in sys.argv:
+    # Solo le animazioni, sul file .blend già generato: molto più veloce del personaggio intero
+    arm = bpy.data.objects["angelo"]
+    for act in list(bpy.data.actions):
+        bpy.data.actions.remove(act)
+    make_actions(arm)
+    export(arm)
+else:
+    main()

@@ -34,6 +34,16 @@ describe("Skater", () => {
     expect(skater.fakie).toBe(true);
   });
 
+  it("dice se il giocatore spinge o frena (per le animazioni)", () => {
+    const skater = new Skater(new TestWorld(), createDefaultTuning(), spawn);
+    run(skater, 1, frame({ y: 1 }));
+    expect(skater.drive).toEqual({ kind: "push", amount: 1 });
+    run(skater, 0.1, frame({ y: -0.5 }));
+    expect(skater.drive).toEqual({ kind: "brake", amount: 0.5 });
+    run(skater, 0.1, frame({}));
+    expect(skater.drive.kind).toBe("none");
+  });
+
   it("da fermo spinge in fakie e torna in avanti con il comando opposto", () => {
     const skater = new Skater(new TestWorld(), createDefaultTuning(), spawn);
     run(skater, 1, frame({ y: -1 }));

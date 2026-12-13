@@ -60,9 +60,11 @@ function pushOrBrake(s: Skater, dt: number, command: number): void {
   const direction = Math.sign(command);
   const along = Vector3.Dot(s.velocity, s.heading) * direction;
   if (along < 0) {
+    s.drive = { kind: "brake", amount: Math.abs(command) };
     reduceSpeed(s, movement.brakeDeceleration * Math.abs(command) * dt);
     return;
   }
+  s.drive = { kind: "push", amount: Math.abs(command) };
   if (s.speed <= FAKIE_MIN_SPEED) s.fakie = direction < 0;
   if (along < movement.maxPushSpeed) {
     s.velocity.addInPlace(s.heading.scale(direction * movement.pushAcceleration * Math.abs(command) * dt));

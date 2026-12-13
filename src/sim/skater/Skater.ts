@@ -56,6 +56,14 @@ const STATES: ReadonlyMap<SkaterStateName, SkaterStateBehavior> = new Map(
  * `position` è il centro della sfera delle ruote; i piedi sono a `feet`.
  * I campi segnati "interno" servono agli stati e al movimento, non agli altri moduli.
  */
+/** Spinta o frenata del passo corrente; amount è quanto è premuto il comando (0..1). */
+export interface SkaterDrive {
+  readonly kind: "none" | "push" | "brake";
+  readonly amount: number;
+}
+
+const NO_DRIVE: SkaterDrive = { kind: "none", amount: 0 };
+
 export class Skater implements GameModule {
   readonly name = "skater";
   position: Vector3;
@@ -66,6 +74,11 @@ export class Skater implements GameModule {
   heading: Vector3;
   /** True se lo skater va all'indietro rispetto ai pattini. */
   fakie = false;
+  /**
+   * Cosa fa il giocatore con il comando avanti/indietro in questo passo (per le animazioni,
+   * ADR 0011): spinta nel verso di marcia, frenata con il comando opposto, o niente.
+   */
+  drive: SkaterDrive = { kind: "none", amount: 0 };
   /** Carica del salto accumulata (s). */
   jumpCharge = 0;
   /** Normale della superficie su cui si trova (valida in rolling). */
@@ -160,6 +173,7 @@ export class Skater implements GameModule {
   // --- Simulazione -----------------------------------------------------------
 
   step(dt: number, input: InputFrame): void {
+    this.drive = NO_DRIVE;
     this.readGrindRequest(input);
     this.current.step(this, dt, input);
     if (this.position.y < KILL_Y) this.respawn();
