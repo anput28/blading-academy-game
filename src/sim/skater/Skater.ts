@@ -76,7 +76,7 @@ export class Skater implements GameModule {
   fakie = false;
   /**
    * Cosa fa il giocatore con il comando avanti/indietro in questo passo (per le animazioni,
-   * ADR 0011): spinta nel verso di marcia, frenata con il comando opposto, o niente.
+   * ADR 0012): spinta nel verso di marcia, frenata con il comando opposto, o niente.
    */
   drive: SkaterDrive = { kind: "none", amount: 0 };
   /** Carica del salto accumulata (s). */

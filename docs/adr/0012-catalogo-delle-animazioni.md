@@ -6,9 +6,9 @@
 
 ## Contesto
 
-L'ADR 0011 ha fissato come si fanno e si fondono le animazioni. La sua tabella era una bozza con le animazioni di base. L'obiettivo del prototipo è più alto: **movimenti realistici da skater**, non le animazioni essenziali dei giochi di vent'anni fa. Angelo ha stilato la lista dei movimenti; dopo le domande di dettaglio e le proposte accettate, questo ADR la fissa e indica quali animazioni chiedono comportamenti nuovi nella simulazione.
+L'obiettivo del prototipo sono **movimenti realistici da skater**, non le animazioni essenziali dei giochi di vent'anni fa. Angelo ha stilato la lista dei movimenti; dopo le domande di dettaglio e le proposte accettate, questo ADR la fissa e indica quali animazioni chiedono comportamenti nuovi nella simulazione.
 
-Il **metodo di produzione** è in prova: video girati da Angelo con un solo telefono, motion capture senza marcatori (FreeMoCap in locale, oppure DeepMotion o Plask online), poi pulizia in Blender. La prova si fa sulla spinta; il metodo definitivo avrà un suo ADR. Restano valide le regole dell'ADR 0011:
+Come si producono le animazioni, comuni a tutti i personaggi, lo dice l'ADR 0013. Regole valide per tutto il catalogo:
 - piede sinistro avanti;
 - animazioni sul posto (lo spostamento lo dà la simulazione);
 - pattini a terra fissati con l'IK;
@@ -18,7 +18,7 @@ Il **metodo di produzione** è in prova: video girati da Angelo con un solo tele
 
 ### Il catalogo
 
-Sostituisce la tabella dell'ADR 0011. "Ciclo" ripete, "una volta" si esegue e lascia il posto, "posa" è un'animazione ferma o quasi, "fusione" si mescola con altre secondo un valore del gioco. Le parti in **grassetto** nella colonna "Gioco" chiedono un comportamento nuovo della simulazione (vedi sotto).
+"Ciclo" ripete, "una volta" si esegue e lascia il posto, "posa" è un'animazione ferma o quasi, "fusione" si mescola con altre secondo un valore del gioco. Le parti in **grassetto** nella colonna "Gioco" chiedono un comportamento nuovo della simulazione (vedi sotto).
 
 #### A terra
 
@@ -27,12 +27,12 @@ Sostituisce la tabella dell'ADR 0011. "Ciclo" ripete, "una volta" si esegue e la
 | 1 | `idle` | ciclo | Completamente fermo, con il respiro. | velocità zero |
 | 2 | `idle_shift`, `idle_look`, `idle_gear`, `idle_rock` | una volta | Varianti da fermo a lungo, scelte a caso ogni tanto: sposta il peso da un piede all'altro, si guarda intorno, si sistema casco o protezioni, va avanti e indietro sui pattini. | dopo qualche secondo fermo |
 | 3 | `glide_slow`, `glide_fast` | fusione | Scorre senza spingere: rilassato quando va piano, più basso e raccolto quando va veloce. | secondo la velocità |
-| 4 | `push` | ciclo | Spinta in avanti (ADR 0011): busto un po' in avanti, pugni chiusi, braccia a 90 gradi al contrario delle gambe. | velocità del ciclo secondo la velocità |
+| 4 | `push` | ciclo | Spinta in avanti: la gamba spinge in fuori e indietro, poi torna sotto il corpo; busto un po' in avanti. | velocità del ciclo secondo la velocità |
 | 5 | `push_start` | ciclo | Spinta in avanti da fermo: la stessa spinta, più lenta. Se non basta rallentare `push`, diventa un'animazione a sé. | da fermo |
 | 6 | `push_fakie` | ciclo | Spinta all'indietro a "C", guardando oltre la spalla. | come la spinta |
 | 7 | `push_fakie_start` | una volta, poi ciclo | Spinta in fakie da fermo: prima si gira a guardare dietro, poi parte. | da fermo |
 | 8 | `turn_around` | una volta | Giro di 180 gradi sul posto, da fermo. | **comando da definire** |
-| 9 | `brake`, `brake_fakie` | fusione | Frenate a T (ADR 0011). | come oggi |
+| 9 | `brake`, `brake_fakie` | fusione | Frenate a T, in avanti e in fakie: il piede trascinato di traverso dietro (o davanti, in fakie) al piede che porta il peso. | secondo quanto è premuto il comando |
 | 10 | `carve_left`, `carve_right`, `carve_fakie_left`, `carve_fakie_right` | fusione | Curva in appoggio: inclinazione e ginocchia piegate che crescono con la stretta della curva. | secondo la curva |
 | 11 | `crossover_left`, `crossover_right` | ciclo | Incroci: nelle curve strette e veloci il piede esterno passa sopra quello interno e spinge. | curva stretta e veloce |
 | 12 | `stumble` | una volta | Barcolla e si riprende senza cadere. | atterraggio sporco e **urti leggeri** |
@@ -111,14 +111,13 @@ Ognuno andrà descritto prima di farlo, come le fasi precedenti (ADR 0005 e 0007
 
 ### Ordine di lavoro
 
-1. Prova del metodo sulla spinta e ADR del metodo.
+1. Il modello del primo personaggio (ADR 0013), poi le animazioni.
 2. A terra (1–12), poi salti e spin (13–24), poi grind (30–35), poi cadute e rialzi (36–41), poi rampe (25–29) e sguardo (42).
-3. Le ossa a molla dei vestiti (ADR 0010) quando ci sono le prime animazioni catturate.
-4. Ogni gruppo: video, cattura e pulizia, immagini per l'approvazione, prova nel gioco. I comportamenti nuovi della simulazione si fanno nel gruppo che li usa.
+3. Le ossa a molla dei vestiti con le prime animazioni.
+4. Ogni gruppo: riprese ed elaborazione con FreeMoCap, stima della profondità, animazione in Blender, immagini per l'approvazione, prova nel gioco. I comportamenti nuovi della simulazione si fanno nel gruppo che li usa.
 
 ## Conseguenze
 
-- **Volume:** circa 60 azioni contando varianti e rialzi. Con gli strumenti di cattura e lo script di pulizia ripetibile resta gestibile. Il peso nel GLB va tenuto d'occhio: ogni azione costa qualche KB.
+- **Volume:** circa 60 azioni contando varianti e rialzi. Con gli script ripetibili dell'ADR 0013 resta gestibile. Il peso dei file delle animazioni va tenuto d'occhio: ogni azione costa qualche KB, ma i file sono comuni a tutti i personaggi.
 - **Riprese:** servono video di Angelo per quasi ogni voce. Le cadute si possono girare su erba o tappetini, oppure costruire a mano se riprenderle è rischioso.
 - **Simulazione:** i comportamenti nuovi cambiano il gioco, non solo l'aspetto. Restano regolabili nel pannello F4 e coperti da test, come gli altri.
-- **ADR 0011:** restano valide le regole su fusione, piede avanti, animazioni sul posto e parametri; la tabella e l'ordine di lavoro sono sostituiti da questo ADR.

@@ -13,7 +13,7 @@ Il gioco usa modelli 3D di persone, pattini e luoghi reali, prodotti a partire d
 1. **Repository pubblico su GitHub.**
 2. **Nel repository entrano solo gli asset finali** usati dal gioco: GLB ottimizzati, texture, audio. Il materiale di lavoro (foto, video, misure, file `.blend`, scansioni) resta **solo in locale**, nella cartella `assets-src/`, esclusa tramite `.gitignore`.
 3. **Pubblicazione su GitHub Pages**, con build e deploy tramite GitHub Actions.
-4. **I personaggi sono ispirati a persone reali**, non loro copie esatte.
+4. **I personaggi sono ispirati a persone reali**, non loro copie esatte. Lo garantiscono le immagini di riferimento che fornisce Angelo, già pensate come personaggi ispirati: il modello le replica fedelmente (ADR 0013).
 5. Nel primo prototipo il personaggio giocabile è basato sul decisore stesso.
 
 ## Conseguenze

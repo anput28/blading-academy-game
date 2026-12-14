@@ -2,57 +2,82 @@ import type { Scene } from "@babylonjs/core/scene";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { GameModule } from "../core/module";
-import type { Skater } from "../sim/skater/Skater";
+import type { Skater, SkaterStateName } from "../sim/skater/Skater";
 import { type GrindContact, travelRight } from "../sim/skater/states/grinding";
-import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
-import { AnimationMixer, chooseClips, CLIPS, type ClipName } from "./animationMixer";
-import type { AnimationTuning } from "./animationTuning";
-import type { Avatar } from "./avatar";
 
+const BODY_HEIGHT = 1.7;
 const CROUCH = 0.3; // accovacciamento massimo con il salto carico
 const GRIND_LEAN = 0.35; // inclinazione laterale sul grind con equilibrio al limite (rad, ~20°)
 
+const STATE_COLORS: Record<SkaterStateName, Color3> = {
+  rolling: new Color3(0.2, 0.45, 0.9),
+  airborne: new Color3(0.25, 0.75, 0.45),
+  bailing: new Color3(0.9, 0.25, 0.2),
+  grinding: new Color3(0.9, 0.7, 0.2),
+};
+
 /**
- * Lo skater: il personaggio (ADR 0009, con i pattini ai piedi), orientato come il controller.
- * A terra le animazioni (ADR 0011) fondono posa di base, spinte e frenate a T. Finché non ci
- * sono le altre animazioni, il corpo si schiaccia (salto carico), pende (grind) o si ribalta
- * (caduta) dalle ruote.
- * Per riconoscere la direzione dei pattini (spin, fakie): freccia gialla a terra.
+ * Rappresentazione provvisoria dello skater: capsula + pattini, orientati come il
+ * controller. Il colore indica lo stato. Verrà sostituita dal personaggio animato (fase 4).
+ * Per riconoscere fronte e retro (spin, fakie): visiera bianca davanti, zaino scuro dietro,
+ * punte gialle dei pattini e freccia gialla a terra verso cui guardano i pattini.
  */
 export class SkaterView implements GameModule {
   readonly name = "skater-view";
   private readonly root: TransformNode;
-  private readonly body: TransformNode;
-  private readonly clips = new Map<ClipName, AnimationGroup>();
-  readonly mixer = new AnimationMixer();
+  private readonly body: Mesh;
+  private readonly bodyMaterial: StandardMaterial;
 
   constructor(
     scene: Scene,
     private readonly skater: Skater,
-    avatar: Avatar,
-    private readonly tuning: AnimationTuning["blend"],
   ) {
     this.root = new TransformNode("skater", scene);
     this.root.rotationQuaternion = Quaternion.Identity();
 
-    // Il corpo ruota e si schiaccia attorno alle ruote: nella posa l'origine del personaggio è a terra
-    this.body = new TransformNode("skater-body", scene);
+    this.bodyMaterial = new StandardMaterial("skater-body", scene);
+    this.body = MeshBuilder.CreateCapsule("skater-body", { height: BODY_HEIGHT, radius: 0.25 }, scene);
+    this.body.material = this.bodyMaterial;
     this.body.parent = this.root;
-    avatar.root.parent = this.body;
-    // Tutte le azioni girano insieme; i pesi decidono quanto conta ciascuna
-    for (const name of CLIPS) {
-      const group = avatar.animations.get(name);
-      if (!group) continue;
-      group.weight = name === "stance" ? 1 : 0;
-      group.start(true);
-      this.clips.set(name, group);
-    }
+    this.body.setPivotPoint(new Vector3(0, -BODY_HEIGHT / 2, 0)); // si accovaccia e cade dai piedi
+    this.body.position.y = BODY_HEIGHT / 2 + 0.1;
 
+    // Fronte: visiera bianca all'altezza degli occhi (segue accovacciamento e caduta)
+    const visorMaterial = new StandardMaterial("skater-visor", scene);
+    visorMaterial.diffuseColor = new Color3(1, 1, 1);
+    visorMaterial.emissiveColor = new Color3(0.6, 0.6, 0.6);
+    const visor = MeshBuilder.CreateBox("skater-visor", { width: 0.36, height: 0.12, depth: 0.12 }, scene);
+    visor.material = visorMaterial;
+    visor.parent = this.body;
+    visor.position.set(0, 0.5, 0.2);
+
+    // Retro: zaino scuro
+    const packMaterial = new StandardMaterial("skater-pack", scene);
+    packMaterial.diffuseColor = new Color3(0.12, 0.12, 0.14);
+    const pack = MeshBuilder.CreateBox("skater-pack", { width: 0.34, height: 0.45, depth: 0.16 }, scene);
+    pack.material = packMaterial;
+    pack.parent = this.body;
+    pack.position.set(0, 0.15, -0.27);
+
+    const frame = new StandardMaterial("skater-skate", scene);
+    frame.diffuseColor = new Color3(0.1, 0.1, 0.1);
     const toe = new StandardMaterial("skater-toe", scene);
     toe.diffuseColor = new Color3(1, 0.85, 0.1);
+    for (const side of [-1, 1]) {
+      const skate = MeshBuilder.CreateBox("skater-skate", { width: 0.09, height: 0.1, depth: 0.3 }, scene);
+      skate.material = frame;
+      skate.parent = this.root;
+      skate.position.set(side * 0.13, 0.05, 0);
+      // Punta gialla: indica la direzione dei pattini
+      const tip = MeshBuilder.CreateBox("skater-toe", { width: 0.09, height: 0.1, depth: 0.05 }, scene);
+      tip.material = toe;
+      tip.parent = skate;
+      tip.position.z = 0.17;
+    }
 
     // Freccia a terra davanti ai pattini: indica la direzione in cui guardano
     const arrow = MeshBuilder.CreateCylinder("skater-arrow", { height: 0.35, diameterTop: 0, diameterBottom: 0.3, tessellation: 16 }, scene);
@@ -67,9 +92,8 @@ export class SkaterView implements GameModule {
     return this.root.position;
   }
 
-  render(dt: number): void {
+  render(): void {
     const s = this.skater;
-    this.animate(dt);
     this.root.position.copyFrom(s.feet);
     // Assi locali: X = destra, Y = su, Z = avanti (direzione dei pattini).
     // Sul grind Soul il corpo sta di traverso alla curva: avanti = direzione del petto.
@@ -82,20 +106,7 @@ export class SkaterView implements GameModule {
     this.body.scaling.y = 1 - CROUCH * s.jumpChargeRatio;
     // Sul grind il corpo pende davanti o dietro (giù dalla curva) secondo l'equilibrio
     this.body.rotation.x = s.state === "bailing" ? Math.PI / 2.2 : grind ? grind.balance.value * GRIND_LEAN * this.leanSign(grind) : 0;
-  }
-
-  private animate(dt: number): void {
-    const s = this.skater;
-    const targets = chooseClips(
-      { state: s.state, fakie: s.fakie, speed: s.speed, maxPushSpeed: s.tuning.movement.maxPushSpeed, drive: s.drive },
-      this.tuning,
-    );
-    this.mixer.update(dt, targets, this.tuning.fade);
-    for (const [name, group] of this.clips) {
-      group.weight = this.mixer.weights[name];
-      const speed = targets.speeds[name];
-      if (speed !== undefined) group.speedRatio = speed;
-    }
+    this.bodyMaterial.diffuseColor = STATE_COLORS[s.state];
   }
 
   /**

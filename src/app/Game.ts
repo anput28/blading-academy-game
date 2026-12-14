@@ -17,12 +17,10 @@ import { DebugHud } from "../ui/debugHud";
 import { skaterHudLines } from "../ui/skaterHud";
 import { TrickHud } from "../ui/trickHud";
 import { TuningPanel } from "../ui/tuningPanel";
-import { createAnimationTuningSet } from "../view/animationTuning";
 import { createCameraTuningSet } from "../view/cameraTuning";
 import { setupEnvironment } from "../view/environment";
 import { FollowCamera } from "../view/FollowCamera";
 import { LevelDebugView } from "../view/levelDebug";
-import { loadAvatar } from "../view/avatar";
 import { SkaterView } from "../view/SkaterView";
 import { type Level, loadLevel } from "../world/level";
 
@@ -58,10 +56,7 @@ export class Game {
     const scene = new Scene(engine);
     const physics = await enablePhysics(scene);
     setupEnvironment(scene);
-    const [level, avatar] = await Promise.all([
-      loadLevel(scene, levelUrl()),
-      loadAvatar(scene, `${import.meta.env.BASE_URL}assets/characters/angelo/angelo.glb`),
-    ]);
+    const level = await loadLevel(scene, levelUrl());
 
     // Servizi condivisi
     const events = new EventBus<GameEvents>();
@@ -71,8 +66,7 @@ export class Game {
     const skatingTuning = createSkatingTuningSet();
     const cameraTuning = createCameraTuningSet();
     const surfaceTuning = createSurfaceTuningSet();
-    const animationTuning = createAnimationTuningSet();
-    const tuningSets = [skatingTuning, surfaceTuning, cameraTuning, animationTuning];
+    const tuningSets = [skatingTuning, surfaceTuning, cameraTuning];
 
     // Moduli, nell'ordine in cui girano
     const skater = loop.add(
@@ -83,16 +77,10 @@ export class Game {
         random: Math.random,
       }),
     );
-    const skaterView = loop.add(new SkaterView(scene, skater, avatar, animationTuning.values.blend));
+    loop.add(new SkaterView(scene, skater));
     loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow));
     const hud = loop.add(new DebugHud(hudElement, engine, input, serviceKeys));
     hud.addLines(skaterHudLines(skater, events));
-    hud.addLines(() => [
-      `Animazione: ${Object.entries(skaterView.mixer.weights)
-        .filter(([, w]) => w > 0.05)
-        .map(([name, w]) => `${name} ${w.toFixed(2)}`)
-        .join(", ")}`,
-    ]);
     loop.add(new TrickHud(document.body, skater, events));
 
     // Strumenti di debug e tasti di servizio
