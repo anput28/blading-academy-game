@@ -4,7 +4,7 @@ Ogni asset di terzi (musica, suoni, texture, font, modelli…) presente nel repo
 
 | File | Autore | Fonte | Licenza |
 |---|---|---|---|
-| _nessuno per ora_ | | | |
+| `public/assets/characters/nico/nico.glb`: corpo, scheletro, texture della pelle (young_caucasian_male), occhi, sopracciglia (eyebrow002), ciglia (eyelashes02), capelli (short02), vestiti (male_casualsuit02, maglia ridipinta) | Comunità MakeHuman | [MakeHuman](https://static.makehumancommunity.org/) tramite l'estensione MPFB di Blender | CC0 |
 
 ## Dipendenze software
 
