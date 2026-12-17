@@ -21,6 +21,8 @@ import { createCameraTuningSet } from "../view/cameraTuning";
 import { setupEnvironment } from "../view/environment";
 import { FollowCamera } from "../view/FollowCamera";
 import { LevelDebugView } from "../view/levelDebug";
+import { Avatar } from "../view/avatar";
+import { CharacterView } from "../view/CharacterView";
 import { SkaterView } from "../view/SkaterView";
 import { type Level, loadLevel } from "../world/level";
 
@@ -31,6 +33,12 @@ function levelUrl(): string {
   const requested = new URLSearchParams(window.location.search).get("luogo");
   const name = LOCATIONS.find((l) => l === requested) ?? LOCATIONS[0];
   return `${import.meta.env.BASE_URL}assets/locations/${name}/${name}.glb`;
+}
+
+/** Personaggio di prova (scripts/blender/crea_nico.py); `?personaggio=capsula` torna alla capsula. */
+function characterUrl(): string | null {
+  if (new URLSearchParams(window.location.search).get("personaggio") === "capsula") return null;
+  return `${import.meta.env.BASE_URL}assets/characters/nico/nico.glb`;
 }
 
 /** Tutti gli eventi del gioco: l'unione di quelli dei moduli di simulazione. */
@@ -77,8 +85,11 @@ export class Game {
         random: Math.random,
       }),
     );
-    loop.add(new SkaterView(scene, skater));
-    loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow));
+    const avatarUrl = characterUrl();
+    const avatar = avatarUrl ? await Avatar.load(scene, avatarUrl) : null;
+    const character = avatar ? new CharacterView(scene, skater, avatar, events) : null;
+    loop.add(character ?? new SkaterView(scene, skater));
+    loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow, () => character?.focus ?? null));
     const hud = loop.add(new DebugHud(hudElement, engine, input, serviceKeys));
     hud.addLines(skaterHudLines(skater, events));
     loop.add(new TrickHud(document.body, skater, events));

@@ -3,6 +3,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { HavokPlugin } from "@babylonjs/core/Physics/v2/Plugins/havokPlugin";
 import { PhysicsShapeSphere } from "@babylonjs/core/Physics/v2/physicsShape";
 import { ShapeCastResult } from "@babylonjs/core/Physics/shapeCastResult";
+import { RAGDOLL_COLLISION_GROUP } from "../core/config";
 import type { CollisionWorld, SphereHit } from "../sim/skater/collisionWorld";
 
 /** CollisionWorld basato sugli shape cast di Havok contro le collisioni del livello. */
@@ -40,6 +41,7 @@ export class HavokCollisionWorld implements CollisionWorld {
     let shape = this.shapes.get(radius);
     if (!shape) {
       shape = new PhysicsShapeSphere(Vector3.Zero(), radius, this.scene);
+      shape.filterCollideMask = ~RAGDOLL_COLLISION_GROUP; // il corpo che cade non è un ostacolo
       this.shapes.set(radius, shape);
     }
     return shape;

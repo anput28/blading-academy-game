@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { chooseClips, ClipMixer, type SkaterSnapshot } from "./characterAnimation";
+
+const base: SkaterSnapshot = {
+  state: "rolling",
+  fakie: false,
+  speed: 0,
+  maxPushSpeed: 8,
+  drive: { kind: "none", amount: 0 },
+  jumpCharge: 0,
+  sinceLanding: Number.POSITIVE_INFINITY,
+};
+
+describe("animazioni del personaggio", () => {
+  it("fermo sta in idle, in movimento scorre", () => {
+    expect(chooseClips(base).weights).toEqual({ idle: 1 });
+    expect(chooseClips({ ...base, speed: 3 }).weights).toEqual({ glide: 1 });
+    expect(chooseClips({ ...base, speed: 3, fakie: true }).weights).toEqual({ glide_fakie: 1 });
+  });
+
+  it("la spinta accelera con la velocità", () => {
+    const slow = chooseClips({ ...base, speed: 0, drive: { kind: "push", amount: 1 } });
+    const fast = chooseClips({ ...base, speed: 8, drive: { kind: "push", amount: 1 } });
+    expect(slow.weights).toEqual({ push: 1 });
+    expect(fast.speeds.push!).toBeGreaterThan(slow.speeds.push!);
+  });
+
+  it("la frenata si fonde secondo il comando, la carica accovaccia", () => {
+    const brake = chooseClips({ ...base, speed: 4, drive: { kind: "brake", amount: 0.25 } });
+    expect(brake.weights).toEqual({ brake: 0.25, glide: 0.75 });
+    const crouch = chooseClips({ ...base, speed: 4, jumpCharge: 0.5 });
+    expect(crouch.weights).toEqual({ glide: 0.5, crouch: 0.5 });
+  });
+
+  it("gli altri stati hanno la loro animazione; l'atterraggio ammortizza", () => {
+    expect(chooseClips({ ...base, state: "airborne" }).weights).toEqual({ air: 1 });
+    expect(chooseClips({ ...base, state: "grinding" }).weights).toEqual({ soul: 1 });
+    expect(chooseClips({ ...base, state: "bailing" }).weights).toEqual({ bail: 1 });
+    expect(chooseClips({ ...base, speed: 4, sinceLanding: 0.1 }).weights).toEqual({ land: 1 });
+  });
+
+  it("il mixer sfuma e tiene la somma a 1", () => {
+    const mixer = new ClipMixer("idle");
+    mixer.update(0.05, { weights: { push: 1 }, speeds: {} }, 0.2);
+    const sum = Object.values(mixer.weights).reduce((a, b) => a + b, 0);
+    expect(sum).toBeCloseTo(1);
+    expect(mixer.weights.push).toBeGreaterThan(0);
+    expect(mixer.dominant).toBe("idle");
+    for (let i = 0; i < 40; i++) mixer.update(0.05, { weights: { push: 1 }, speeds: {} }, 0.2);
+    expect(mixer.dominant).toBe("push");
+  });
+});

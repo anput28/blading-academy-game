@@ -1,0 +1,120 @@
+import type { Scene } from "@babylonjs/core/scene";
+import type { Animation } from "@babylonjs/core/Animations/animation";
+import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+
+/** Un'animazione del GLB, campionabile a qualunque tempo. */
+interface Clip {
+  from: number;
+  fps: number;
+  duration: number;
+  /** Per ogni canale del personaggio, l'animazione di questa clip (o null). */
+  channels: (Animation | null)[];
+}
+
+interface Channel {
+  target: Record<string, unknown>;
+  property: "rotationQuaternion" | "position" | "scaling";
+}
+
+/**
+ * Personaggio caricato da GLB, con le animazioni fuse a mano: ogni fotogramma si chiede a
+ * ogni clip la posa al suo tempo e le pose si mescolano con i pesi. Così ogni clip ha il suo
+ * tempo (cicli, clip eseguite una volta e ferme in fondo) senza dipendere dai gruppi di
+ * animazione di Babylon, che restano fermi.
+ */
+export class Avatar {
+  private readonly channels: Channel[] = [];
+  private readonly clips = new Map<string, Clip>();
+  private readonly q = new Quaternion();
+  private readonly v = new Vector3();
+
+  /** Ossa dello scheletro per nome (i nodi che le animazioni muovono). */
+  readonly bones = new Map<string, TransformNode>();
+
+  private constructor(readonly root: AbstractMesh) {}
+
+  static async load(scene: Scene, url: string): Promise<Avatar> {
+    const result = await ImportMeshAsync(url, scene);
+    const avatar = new Avatar(result.meshes[0]); // "__root__": converte gli assi del glTF
+    avatar.root.name = "avatar";
+    for (const mesh of result.meshes) {
+      mesh.isPickable = false;
+      mesh.alwaysSelectAsActiveMesh = true; // con il corpo inerte le ossa escono dai limiti della posa a riposo
+    }
+    for (const skeleton of result.skeletons) {
+      for (const bone of skeleton.bones) {
+        const node = bone.getTransformNode();
+        if (node instanceof TransformNode) avatar.bones.set(bone.name, node);
+      }
+    }
+    const index = new Map<string, number>();
+    for (const group of result.animationGroups) {
+      group.stop();
+      const channels: (Animation | null)[] = [];
+      for (const { target, animation } of group.targetedAnimations) {
+        const property = animation.targetProperty as Channel["property"];
+        const key = `${target.uniqueId ?? target.name}:${property}`;
+        let i = index.get(key);
+        if (i === undefined) {
+          i = avatar.channels.push({ target, property }) - 1;
+          index.set(key, i);
+        }
+        channels[i] = animation;
+      }
+      const fps = group.targetedAnimations[0]?.animation.framePerSecond ?? 60;
+      avatar.clips.set(group.name, { from: group.from, fps, duration: (group.to - group.from) / fps, channels });
+    }
+    for (const clip of avatar.clips.values()) {
+      for (let i = 0; i < avatar.channels.length; i++) clip.channels[i] ??= null;
+    }
+    return avatar;
+  }
+
+  has(name: string): boolean {
+    return this.clips.has(name);
+  }
+
+  duration(name: string): number {
+    return this.clips.get(name)?.duration ?? 0;
+  }
+
+  /** Mescola le clip: per ciascuna peso e tempo (s, già riportato dentro la clip). */
+  pose(entries: readonly { name: string; weight: number; time: number }[]): void {
+    const active = entries
+      .map((e) => ({ clip: this.clips.get(e.name), weight: e.weight, time: e.time }))
+      .filter((e) => e.clip && e.weight > 1e-3);
+    if (active.length === 0) return;
+    for (let i = 0; i < this.channels.length; i++) {
+      const channel = this.channels[i];
+      const rotation = channel.property === "rotationQuaternion";
+      let total = 0;
+      if (rotation) this.q.set(0, 0, 0, 0);
+      else this.v.setAll(0);
+      for (const { clip, weight, time } of active) {
+        const animation = clip!.channels[i];
+        if (!animation) continue;
+        const value = animation.evaluate(clip!.from + time * clip!.fps);
+        total += weight;
+        if (rotation) {
+          const q = value as Quaternion;
+          const sign = Quaternion.Dot(this.q, q) < 0 ? -weight : weight;
+          this.q.set(this.q.x + q.x * sign, this.q.y + q.y * sign, this.q.z + q.z * sign, this.q.w + q.w * sign);
+        } else {
+          (value as Vector3).scaleAndAddToRef(weight, this.v);
+        }
+      }
+      if (total === 0) continue;
+      if (rotation) {
+        const target = channel.target.rotationQuaternion as Quaternion | null;
+        this.q.normalize();
+        if (target) target.copyFrom(this.q);
+        else channel.target.rotationQuaternion = this.q.clone();
+      } else {
+        (channel.target[channel.property] as Vector3).copyFrom(this.v.scaleInPlace(1 / total));
+      }
+    }
+  }
+}
