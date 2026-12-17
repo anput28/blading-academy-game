@@ -457,7 +457,7 @@ def body_materials(human, parts):
 # ---------------------------------------------------------------------------
 
 SUIT = "male_casualsuit02"
-SWEATER = "B8862B"  # senape
+SWEATER = "222224"  # nero (non assoluto, così la maglia lavorata e le pieghe si leggono)
 HEM_Z = 0.37  # orlo dei jeans, appoggiato sul bordo della scarpetta interna
 JEANS_TOP = 0.56  # sotto questa quota la gamba dei jeans si accorcia e si accumula
 CUFF = {"rx": 0.074, "ry": 0.08, "dy": 0.012}  # cuffia del pattino attorno alla caviglia

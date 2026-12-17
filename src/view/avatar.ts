@@ -3,6 +3,7 @@ import type { Animation } from "@babylonjs/core/Animations/animation";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
 /** Un'animazione del GLB, campionabile a qualunque tempo. */
 interface Clip {
@@ -30,13 +31,25 @@ export class Avatar {
   private readonly q = new Quaternion();
   private readonly v = new Vector3();
 
+  /** Ossa dello scheletro per nome (i nodi che le animazioni muovono). */
+  readonly bones = new Map<string, TransformNode>();
+
   private constructor(readonly root: AbstractMesh) {}
 
   static async load(scene: Scene, url: string): Promise<Avatar> {
     const result = await ImportMeshAsync(url, scene);
     const avatar = new Avatar(result.meshes[0]); // "__root__": converte gli assi del glTF
     avatar.root.name = "avatar";
-    for (const mesh of result.meshes) mesh.isPickable = false;
+    for (const mesh of result.meshes) {
+      mesh.isPickable = false;
+      mesh.alwaysSelectAsActiveMesh = true; // con il corpo inerte le ossa escono dai limiti della posa a riposo
+    }
+    for (const skeleton of result.skeletons) {
+      for (const bone of skeleton.bones) {
+        const node = bone.getTransformNode();
+        if (node instanceof TransformNode) avatar.bones.set(bone.name, node);
+      }
+    }
     const index = new Map<string, number>();
     for (const group of result.animationGroups) {
       group.stop();

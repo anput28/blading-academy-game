@@ -108,7 +108,14 @@ def apply_pose(arm, pose, frame):
         else:
             rot = val
         for bone, share in BONE_MAP[name]:
-            q = to_quat(*(r * share for r in rot))
+            if name.startswith("forearm"):
+                # rx è la flessione del gomito: attorno alla cerniera vera, perpendicolare al braccio a riposo
+                # e alla direzione in avanti (con un asse fisso, a braccio aperto il gomito ruoterebbe su sé stesso)
+                upper = arm.data.bones["upperarm_" + bone[-1]]
+                hinge = V((0, -1, 0)).cross((upper.tail_local - upper.head_local).normalized()).normalized()
+                q = to_quat(0, rot[1], rot[2]) @ Quaternion(hinge, math.radians(rot[0]))
+            else:
+                q = to_quat(*(r * share for r in rot))
             lv = None
             if loc is not None:
                 if name.startswith("foot_ik"):
@@ -144,12 +151,79 @@ def action_fcurves(act):
 CLIPS = []
 
 
+# Braccia sciolte (follow-through): ogni anello della catena arriva in ritardo rispetto a quello
+# sopra, come un peso trascinato; quando il braccio cambia direzione il gomito si piega.
+ARM_LAG = {"shoulder": 0.0, "upper_arm": 1.5, "forearm": 3.5, "hand": 5.5}  # frame di ritardo
+ELBOW_MIN = -26.0  # il gomito non si distende mai del tutto (gradi, flessione negativa)
+ELBOW_DRAG = 1.6  # gradi di flessione in più per ogni grado/frame di velocità del braccio
+WRIST_DRAG = 1.2  # la mano si piega all'indietro rispetto al moto dell'avambraccio
+
+
+def _split(val):
+    if isinstance(val, dict):
+        return tuple(val.get("rot", (0, 0, 0))), val.get("loc")
+    return tuple(val), None
+
+
+def _sample(keys, t, period):
+    """Posa al tempo t, interpolata con curve morbide fra le pose chiave (ciclica se period > 0)."""
+    if period > 0:
+        t %= period
+        ks = list(keys) + [(period, keys[0][1])]
+    else:
+        t = min(max(t, keys[0][0]), keys[-1][0])
+        ks = keys
+    for (f0, p0), (f1, p1) in zip(ks, ks[1:]):
+        if f0 <= t <= f1:
+            break
+    u = 0.0 if f1 == f0 else (t - f0) / (f1 - f0)
+    u = u * u * (3 - 2 * u)
+    out = {}
+    for name in set(p0) | set(p1):
+        r0, l0 = _split(p0.get(name, (0, 0, 0)))
+        r1, l1 = _split(p1.get(name, (0, 0, 0)))
+        rot = tuple(a + (b - a) * u for a, b in zip(r0, r1))
+        loc = None
+        if l0 is not None or l1 is not None:
+            l0 = l0 if l0 is not None else l1
+            l1 = l1 if l1 is not None else l0
+            loc = tuple(a + (b - a) * u for a, b in zip(l0, l1))
+        out[name] = {"rot": rot, "loc": loc} if loc is not None else rot
+    return out
+
+
+def follow_through(keys, period, step=2):
+    """Ricampiona l'animazione ogni `step` frame applicando i ritardi della catena del braccio."""
+    end = period if period > 0 else keys[-1][0]
+    dense = []
+    for f in range(0, int(end) + (0 if period > 0 else 1), step):
+        pose = _sample(keys, f, period)
+        for s in ("L", "R"):
+            for part, lag in ARM_LAG.items():
+                name = f"{part}.{s}"
+                if lag:
+                    pose[name] = _sample(keys, f - lag, period).get(name, (0, 0, 0))
+            # velocità della parte alta del braccio: piega il gomito e lascia indietro la mano
+            ua0 = _split(_sample(keys, f - ARM_LAG["upper_arm"] - 1, period).get(f"upper_arm.{s}", (0, 0, 0)))[0]
+            ua1 = _split(_sample(keys, f - ARM_LAG["upper_arm"] + 1, period).get(f"upper_arm.{s}", (0, 0, 0)))[0]
+            vel = [(b - a) / 2 for a, b in zip(ua0, ua1)]
+            speed = math.sqrt(sum(v * v for v in vel))
+            fx, fy, fz = _split(pose.get(f"forearm.{s}", (0, 0, 0)))[0]
+            fx = min(fx - ELBOW_DRAG * speed, ELBOW_MIN)
+            pose[f"forearm.{s}"] = (fx, fy, fz)
+            hx, hy, hz = _split(pose.get(f"hand.{s}", (0, 0, 0)))[0]
+            pose[f"hand.{s}"] = (hx - WRIST_DRAG * vel[0], hy, hz - WRIST_DRAG * vel[2])
+        dense.append((f, pose))
+    return dense
+
+
 def make_action(arm, name, keys, period=0):
     """keys: lista di (frame, posa). Con period > 0 è un ciclo: al frame period torna la prima posa."""
     loop = period > 0
     act = bpy.data.actions.new(name)
     act.use_fake_user = True
     arm.animation_data.action = act
+    keys = follow_through(keys, period)
     if loop:
         keys = list(keys) + [(period, keys[0][1])]
     for frame, pose in keys:
@@ -185,88 +259,112 @@ def build_animations(arm):
         "hand.L": (0, 0, 8), "hand.R": (0, 0, -8),
     }, feet(0.12, -0.05, -0.12, 0.05, 10, -14))
 
-    # idle: respiro, peso che si sposta, sguardo intorno
-    def idle_pose(breath, sway, look):
-        return merge(base, {
-            "hips": {"loc": (0.012 * sway, 0, -0.06 - 0.006 * breath), "rot": (0, 0, 0, )},
-            "spine": (6 + 1.5 * breath, 0, -1.5 * sway), "chest": (4 - 2 * breath, 0, 0),
-            "neck": (-4, 0, 6 * look), "head": (-5 + 2 * breath, 2 * sway, 10 * look),
-            "upper_arm.L": (-6 - 2 * breath, 34 - 1.5 * breath, 0), "upper_arm.R": (-6 - 2 * breath, -34 + 1.5 * breath, 0),
-        })
-    make_action(arm, "idle", [(0, idle_pose(0, 0, 0)), (30, idle_pose(1, 1, 0.3)), (60, idle_pose(0, 0.2, 1)),
-                              (90, idle_pose(1, -1, 0.2)), (120, idle_pose(0, -0.5, -0.7)), (150, idle_pose(1, 0, -0.2))], 180)
+    # Riferimento: gara di park di un professionista (World Skate 2025). Il busto non sta mai fermo:
+    # le spalle ruotano con le braccia, la testa compensa e resta puntata dove si va.
 
-    # glide: scorre senza spingere, più basso e raccolto
-    def glide_pose(b, look=0.0):
-        return merge(base, {
-            "hips": {"loc": (0.008 * b, 0.01, -0.12 - 0.012 * abs(b)), "rot": (10, 0, 2 * b)},
-            "spine": (14, 0, -2 * b), "chest": (6, 0, 0), "neck": (-8, 0, 0), "head": (-12, 0, 4 * look),
-            "upper_arm.L": (-14, 22 + 3 * b, 0), "upper_arm.R": (-12, -22 + 3 * b, 0),
-            "forearm.L": (-34, 0, 0), "forearm.R": (-30, 0, 0),
-        }, feet(0.115, -0.11, -0.115, 0.10, 8, -12))
-    make_action(arm, "glide", [(0, glide_pose(0)), (30, glide_pose(1, 0.5)), (60, glide_pose(0)), (90, glide_pose(-1, -0.5))], 120)
+    def torso(twist, pitch=0.0, side=0.0):
+        """Torsione del busto (gradi, + verso sinistra) con la testa che la compensa."""
+        return {"spine": (pitch * 0.6, side * 0.5, twist * 0.4), "chest": (pitch * 0.4, side * 0.5, twist * 0.6),
+                "neck": (0, 0, -twist * 0.45), "head": (0, 0, -twist * 0.4)}
+
+    def add(*poses):
+        """Somma le rotazioni ossa per ossa (le posizioni dell'ultima posa che le ha)."""
+        out = {}
+        for p in poses:
+            for k, v in p.items():
+                if k not in out:
+                    out[k] = v
+                    continue
+                a0, b0 = out[k], v
+                ra = a0["rot"] if isinstance(a0, dict) else a0
+                rb = b0["rot"] if isinstance(b0, dict) else b0
+                rot = tuple(x + y for x, y in zip(ra or (0, 0, 0), rb or (0, 0, 0)))
+                loc = (b0.get("loc") if isinstance(b0, dict) else None) or (a0.get("loc") if isinstance(a0, dict) else None)
+                out[k] = {"rot": rot, "loc": loc} if loc else rot
+        return out
+
+    # idle: peso che passa da un pattino all'altro, braccia che seguono, sguardo che si guarda intorno
+    def idle_pose(breath, sway, look, arm):
+        return add(merge(base, {
+            "hips": {"loc": (0.03 * sway, 0.005 * arm, -0.06 - 0.01 * breath - 0.012 * abs(sway)), "rot": (0, -3 * sway, 4 * look)},
+            "spine": (6 + 1.5 * breath, 2 * sway, 0), "chest": (4 - 2 * breath, 1.5 * sway, 0),
+            "neck": (-4, 0, 0), "head": (-5 + 3 * breath, -2 * sway, 0),
+            "shoulder.L": (0, 3 * breath, 0), "shoulder.R": (0, -3 * breath, 0),
+            "upper_arm.L": (-6 + 7 * arm, 33 - 2 * breath - 3 * sway, 0), "upper_arm.R": (-6 - 7 * arm, -33 + 2 * breath - 3 * sway, 0),
+            "forearm.L": (-24 - 8 * max(arm, 0), 0, 0), "forearm.R": (-24 - 8 * max(-arm, 0), 0, 0),
+        }), torso(18 * look))
+    make_action(arm, "idle", [(0, idle_pose(0, 0, 0, 0)), (30, idle_pose(1, 1, 0.4, 0.6)), (60, idle_pose(0, 0.6, 1, 0.2)),
+                              (95, idle_pose(1, -1, 0.1, -0.7)), (130, idle_pose(0, -0.7, -0.9, -0.2)),
+                              (155, idle_pose(1, -0.2, -0.3, 0.3))], 180)
+
+    # glide: scorre basso e sciolto, braccia un po' avanti e larghe che si aggiustano di continuo
+    def glide_pose(b, look=0.0, a=0.0):
+        return add(merge(base, {
+            "hips": {"loc": (0.012 * b, 0.015, -0.14 - 0.012 * abs(b)), "rot": (14, -2 * b, 3 * b)},
+            "spine": (14, 0, 0), "chest": (6, 0, 0), "neck": (-10, 0, 0), "head": (-12, 0, 0),
+            "shoulder.L": (0, 0, -4 * a), "shoulder.R": (0, 0, -4 * a),
+            "upper_arm.L": (-24 - 8 * a, 20 + 4 * b, -6), "upper_arm.R": (-22 + 8 * a, -20 + 4 * b, 6),
+            "forearm.L": (-42 - 10 * a, 0, 0), "forearm.R": (-40 + 10 * a, 0, 0),
+            "hand.L": (0, 0, 12), "hand.R": (0, 0, -12),
+        }, feet(0.115, -0.11, -0.115, 0.10, 8, -12)), torso(8 * a + 14 * look, 0, -3 * b))
+    make_action(arm, "glide", [(0, glide_pose(0)), (30, glide_pose(1, 0.4, 0.7)), (60, glide_pose(0, 0, 0.1)),
+                               (90, glide_pose(-1, -0.4, -0.7))], 120)
 
     # glide_fakie: va all'indietro guardando oltre la spalla sinistra
     look_back = {"chest": (2, 0, 22), "neck": (-6, 0, 22), "head": (-8, 4, 30)}
 
     def glide_fakie_pose(b):
-        return merge(glide_pose(b), look_back, {"spine": (10, 0, 8)}, feet(0.115, -0.08, -0.115, 0.08, 8, -12))
+        return merge(glide_pose(b, 0, 0.5 * b), look_back, {"spine": (10, 0, 8)}, feet(0.115, -0.08, -0.115, 0.08, 8, -12))
     make_action(arm, "glide_fakie", [(0, glide_fakie_pose(0)), (30, glide_fakie_pose(1)), (60, glide_fakie_pose(0)),
                                      (90, glide_fakie_pose(-1))], 120)
 
-    # push: spinta del destro (frame 0-20) e del sinistro (20-40, specchiata)
+    # push: spinta del destro (0-20) e del sinistro (20-40, specchiata). Come nel pattinaggio di velocità
+    # il braccio dal lato della gamba che spinge va fuori e indietro, l'altro attraversa davanti al petto;
+    # le spalle ruotano con le braccia, la testa resta avanti.
     def push_half():
-        support_l = {"loc": (0.10, -0.03, 0.17), "rot": (0, 0, 4)}
-        common = {"spine": (18, 0, 0), "chest": (6, 0, 0), "neck": (-10, 0, 0), "head": (-12, 0, 0)}
-        k0 = merge(common, {
-            "hips": {"loc": (0.03, 0.0, -0.15), "rot": (14, 0, 4)},
-            "chest": (6, 0, -4),
-            "upper_arm.L": (-10, 30, 0), "upper_arm.R": (0, -30, 0), "forearm.L": (-30, 0, 0), "forearm.R": (-30, 0, 0),
-            "foot_ik.L": support_l, "foot_ik.R": {"loc": (-0.13, 0.03, 0.17), "rot": (0, 8, -22)},
-        })
-        k1 = merge(common, {
-            "hips": {"loc": (0.06, 0.02, -0.19), "rot": (14, -3, 8)},
-            "chest": (8, 0, -10),
-            "upper_arm.L": (-42, 26, -12), "upper_arm.R": (32, -26, 0), "forearm.L": (-45, 0, 0), "forearm.R": (-18, 0, 0),
-            "foot_ik.L": support_l, "foot_ik.R": {"loc": (-0.30, 0.18, 0.17), "rot": (0, 14, -32)},
-        })
-        k2 = merge(common, {
-            "hips": {"loc": (0.065, 0.03, -0.2), "rot": (14, -4, 9)},
-            "chest": (8, 0, -11),
-            "upper_arm.L": (-48, 24, -14), "upper_arm.R": (40, -24, 0), "forearm.L": (-48, 0, 0), "forearm.R": (-16, 0, 0),
-            "foot_ik.L": support_l, "foot_ik.R": {"loc": (-0.40, 0.30, 0.18), "rot": (-10, 16, -36)},
-        })
-        k3 = merge(common, {
-            "hips": {"loc": (0.04, 0.02, -0.16), "rot": (14, -2, 5)},
-            "chest": (6, 0, -6),
-            "upper_arm.L": (-24, 28, -6), "upper_arm.R": (16, -28, 0), "forearm.L": (-36, 0, 0), "forearm.R": (-24, 0, 0),
-            "foot_ik.L": support_l, "foot_ik.R": {"loc": (-0.27, 0.20, 0.27), "rot": (-6, 0, -20)},
-        })
-        k4 = merge(common, {
-            "hips": {"loc": (0.0, 0.01, -0.15), "rot": (14, 0, 0)},
-            "upper_arm.L": (-10, 30, 0), "upper_arm.R": (-4, -30, 0), "forearm.L": (-30, 0, 0), "forearm.R": (-30, 0, 0),
-            "foot_ik.L": support_l, "foot_ik.R": {"loc": (-0.13, 0.04, 0.21), "rot": (0, 0, -8)},
-        })
+        sup = {"loc": (0.10, -0.03, 0.17), "rot": (0, 0, 4)}
+
+        def key(hx, hz, roll, yaw, twist, arm_l, fore_l, arm_r, fore_r, prot, foot_r):
+            # il gomito del braccio che attraversa si chiude verso il centro del corpo (rotazione attorno a Z)
+            return add({
+                "hips": {"loc": (hx, 0.04, hz), "rot": (22, roll, yaw)},
+                "spine": (20, 0, 0), "chest": (10, 0, 0), "neck": (-16, 0, 0), "head": (-18, 0, 0),
+                "shoulder.L": (0, 0, -8 * prot), "shoulder.R": (0, 0, -6 * prot),
+                "upper_arm.L": arm_l, "upper_arm.R": arm_r,
+                "forearm.L": (fore_l, 0, -50 * prot), "forearm.R": (fore_r, 0, 0),
+                "hand.L": (0, 0, 12), "hand.R": (0, 0, -12),
+                "foot_ik.L": sup, "foot_ik.R": foot_r,
+            }, torso(twist, 0, 3 * roll))
+        k0 = key(0.03, -0.19, -1, 3, -4, (-24, 30, -10), -46, (10, -24, 0), -26, 0.3,
+                 {"loc": (-0.13, 0.03, 0.17), "rot": (0, 8, -22)})
+        k1 = key(0.06, -0.23, -3, 8, -12, (-36, 30, -22), -64, (30, 10, 0), -30, 0.8,
+                 {"loc": (-0.30, 0.18, 0.17), "rot": (0, 14, -32)})
+        k2 = key(0.07, -0.24, -4, 10, -18, (-40, 28, -26), -72, (40, 16, 2), -26, 1.0,
+                 {"loc": (-0.40, 0.30, 0.18), "rot": (-10, 16, -36)})
+        k3 = key(0.04, -0.20, -2, 5, -8, (-28, 30, -14), -56, (18, -8, 0), -34, 0.5,
+                 {"loc": (-0.27, 0.20, 0.27), "rot": (-6, 0, -20)})
+        k4 = key(0.0, -0.18, 0, 0, 2, (-10, 32, 0), -36, (-12, -30, 6), -38, 0.0,
+                 {"loc": (-0.13, 0.04, 0.21), "rot": (0, 0, -8)})
         return [(0, k0), (6, k1), (9, k2), (14, k3), (18, k4)]
 
     half = push_half()
     keys = half + [(f + 20, mirror_pose(p)) for f, p in half]
     make_action(arm, "push", keys, 40)
 
-    # push_fakie: spinte a C all'indietro, testa sempre oltre la spalla sinistra
+    # push_fakie: spinte a C all'indietro, testa sempre oltre la spalla sinistra, braccia che bilanciano
     def fakie_half():
-        torso = merge(look_back, {"spine": (12, 0, 8)})
-        k0 = merge(torso, {"hips": {"loc": (0.03, 0, -0.15), "rot": (8, 0, 0)}, "upper_arm.L": (-8, 22, 0), "upper_arm.R": (-8, -28, 0),
-                           "forearm.L": (-30, 0, 0), "forearm.R": (-30, 0, 0)},
+        torso_b = merge(look_back, {"spine": (12, 0, 8)})
+        k0 = merge(torso_b, {"hips": {"loc": (0.03, 0, -0.16), "rot": (8, 0, 0)}, "upper_arm.L": (-14, 22, -4),
+                             "upper_arm.R": (-10, -26, 4), "forearm.L": (-36, 0, 0), "forearm.R": (-32, 0, 0)},
                    feet(0.10, 0.02, -0.12, -0.02, 4, -4))
-        k1 = merge(torso, {"hips": {"loc": (0.06, 0.0, -0.19), "rot": (8, 0, 0)}, "upper_arm.L": (-14, 16, 0), "upper_arm.R": (-20, -18, 0),
-                           "forearm.L": (-34, 0, 0), "forearm.R": (-36, 0, 0)},
+        k1 = merge(torso_b, {"hips": {"loc": (0.06, 0.0, -0.20), "rot": (8, -3, 0)}, "upper_arm.L": (-30, 12, -16),
+                             "upper_arm.R": (12, 4, 0), "forearm.L": (-56, 0, 0), "forearm.R": (-18, 0, 0)},
                    feet(0.10, 0.02, -0.30, -0.16, 4, 28, rz=0.17, rrot=(0, -12, 28)))
-        k2 = merge(torso, {"hips": {"loc": (0.05, 0.0, -0.18), "rot": (8, 0, 0)}, "upper_arm.L": (-12, 18, 0), "upper_arm.R": (-14, -22, 0),
-                           "forearm.L": (-32, 0, 0), "forearm.R": (-32, 0, 0)},
+        k2 = merge(torso_b, {"hips": {"loc": (0.05, 0.0, -0.19), "rot": (8, -2, 0)}, "upper_arm.L": (-24, 16, -10),
+                             "upper_arm.R": (4, -6, 0), "forearm.L": (-48, 0, 0), "forearm.R": (-24, 0, 0)},
                    feet(0.10, 0.02, -0.24, 0.02, 4, 10, rz=0.22, rrot=(0, -6, 10)))
-        k3 = merge(torso, {"hips": {"loc": (0.0, 0, -0.16), "rot": (8, 0, 0)}, "upper_arm.L": (-8, 22, 0), "upper_arm.R": (-8, -28, 0),
-                           "forearm.L": (-30, 0, 0), "forearm.R": (-30, 0, 0)},
+        k3 = merge(torso_b, {"hips": {"loc": (0.0, 0, -0.17), "rot": (8, 0, 0)}, "upper_arm.L": (-10, 24, -2),
+                             "upper_arm.R": (-12, -26, 4), "forearm.L": (-34, 0, 0), "forearm.R": (-34, 0, 0)},
                    feet(0.10, 0.02, -0.12, 0.0, 4, -4, rz=0.19))
         return [(0, k0), (7, k1), (13, k2), (18, k3)]
 
@@ -275,65 +373,75 @@ def build_animations(arm):
     keys = half + [(f + 20, mirror_pose(p, keep)) for f, p in half]
     make_action(arm, "push_fakie", keys, 40)
 
-    # brake: frenata a T, destro trascinato di traverso dietro al sinistro
+    # brake: frenata a T, destro trascinato di traverso; busto dritto, braccia larghe che bilanciano
     def brake_pose(j):
-        return merge({
-            "hips": {"loc": (0.03, 0.05, -0.16 - 0.006 * j), "rot": (0, 0, -10)},
-            "spine": (2, 0, 4), "chest": (-2, 0, 6), "neck": (0, 0, 0), "head": (-2, 0, 0),
-            "upper_arm.L": (-24, -8 + 3 * j, 0), "upper_arm.R": (-10, 2 - 3 * j, 0),
-            "forearm.L": (-30, 0, 0), "forearm.R": (-25, 0, 0),
+        return add({
+            "hips": {"loc": (0.03, 0.05, -0.17 - 0.008 * j), "rot": (4, 2 * j, -10)},
+            "spine": (2, 0, 4), "chest": (-2, 0, 6), "neck": (0, 0, -4), "head": (-4, 0, -6),
+            "upper_arm.L": (-26, 8 + 5 * j, -8), "upper_arm.R": (-16, -4 - 5 * j, 8),
+            "forearm.L": (-34, 0, 0), "forearm.R": (-28, 0, 0),
             "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
-        }, feet(0.07, -0.08, -0.02, 0.26, 4, -84, rz=0.17, rrot=(0, -8, -84)))
-    make_action(arm, "brake", [(0, brake_pose(0)), (5, brake_pose(1)), (10, brake_pose(-0.5)), (15, brake_pose(0.8))], 20)
+        }, feet(0.07, -0.08, -0.02, 0.26, 4, -84, rz=0.17, rrot=(0, -8, -84)), torso(4 * j, 0, -2 * j))
+    make_action(arm, "brake", [(0, brake_pose(0)), (5, brake_pose(1)), (10, brake_pose(-0.6)), (15, brake_pose(0.8))], 20)
 
     # brake_fakie: all'indietro, il destro trascinato davanti, sguardo oltre la spalla
     def brake_fakie_pose(j):
         return merge({
-            "hips": {"loc": (0.03, -0.05, -0.16 - 0.006 * j), "rot": (0, 0, 8)},
-            "spine": (10, 0, 6), "upper_arm.L": (-10, -6 + 3 * j, 0), "upper_arm.R": (-30, 4 - 3 * j, 0),
-            "forearm.L": (-25, 0, 0), "forearm.R": (-35, 0, 0),
+            "hips": {"loc": (0.03, -0.05, -0.16 - 0.008 * j), "rot": (0, 0, 8)},
+            "spine": (10, 0, 6), "upper_arm.L": (-16, 4 + 5 * j, -6), "upper_arm.R": (-30, -2 - 5 * j, 6),
+            "forearm.L": (-30, 0, 0), "forearm.R": (-38, 0, 0),
         }, look_back, feet(0.07, 0.08, -0.02, -0.27, 4, -84, rz=0.17, rrot=(0, -8, -84)))
     make_action(arm, "brake_fakie", [(0, brake_fakie_pose(0)), (5, brake_fakie_pose(1)), (10, brake_fakie_pose(-0.5)),
                                      (15, brake_fakie_pose(0.8))], 20)
 
-    # crouch: carica del salto, braccia indietro
-    crouch = merge({
-        "hips": {"loc": (0, 0.06, -0.33), "rot": (16, 0, 0)},
-        "spine": (30, 0, 0), "chest": (14, 0, 0), "neck": (-18, 0, 0), "head": (-22, 0, 0),
-        "upper_arm.L": (48, 22, 0), "upper_arm.R": (48, -22, 0), "forearm.L": (-20, 0, 0), "forearm.R": (-20, 0, 0),
-    }, feet(0.13, -0.02, -0.13, 0.02, 6, -6))
-    make_action(arm, "crouch", [(0, crouch), (20, merge(crouch, {"hips": {"loc": (0, 0.06, -0.335), "rot": (16, 0, 0)}}))], 40)
-
-    # air: gambe raccolte, braccia larghe per l'equilibrio
-    def air_pose(b):
+    # crouch: carica del salto. Accosciato a fondo, busto avanti, braccia basse davanti che caricano
+    def crouch_pose(c):
         return merge({
-            "hips": {"loc": (0, 0.0, -0.04 + 0.01 * b)},
-            "spine": (16, 0, 0), "chest": (6, 0, 2 * b), "neck": (-10, 0, 0), "head": (-12, 0, 0),
-            "upper_arm.L": (-24, -6 - 6 * b, 0), "upper_arm.R": (-20, 6 - 6 * b, 0),
-            "forearm.L": (-40, 0, 0), "forearm.R": (-40, 0, 0),
+            "hips": {"loc": (0, 0.07, -0.34 - 0.01 * c), "rot": (20, 0, 0)},
+            "spine": (30, 0, 0), "chest": (14, 0, 0), "neck": (-22, 0, 0), "head": (-24, 0, 0),
+            "shoulder.L": (0, 0, -8), "shoulder.R": (0, 0, 8),
+            "upper_arm.L": (-34 + 22 * c, 22, -10), "upper_arm.R": (-34 + 22 * c, -22, 10),
+            "forearm.L": (-40 + 10 * c, 0, 0), "forearm.R": (-40 + 10 * c, 0, 0),
+            "hand.L": (0, 0, 14), "hand.R": (0, 0, -14),
+        }, feet(0.13, -0.02, -0.13, 0.02, 6, -6))
+    crouch = crouch_pose(0)
+    make_action(arm, "crouch", [(0, crouch_pose(0)), (20, crouch_pose(1))], 40)
+
+    # air: ginocchia raccolte, braccia larghe all'altezza delle spalle, una più alta, che correggono l'equilibrio
+    def air_pose(b):
+        return add({
+            "hips": {"loc": (0, 0.0, -0.05 + 0.01 * b), "rot": (8, 2 * b, 0)},
+            "spine": (16, 0, 0), "chest": (6, 0, 0), "neck": (-12, 0, 0), "head": (-16, 0, 0),
+            "shoulder.L": (0, -6, 0), "shoulder.R": (0, 4, 0),
+            "upper_arm.L": (-18 + 6 * b, -26 - 8 * b, -8), "upper_arm.R": (-8 - 6 * b, 12 - 8 * b, 8),
+            "forearm.L": (-48, 0, 0), "forearm.R": (-55, 0, 0),
             "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
-        }, feet(0.13, -0.03, -0.13, 0.03, 6, -6, lz=0.42 + 0.02 * b, rz=0.40 + 0.02 * b,
-                lrot=(-10, 0, 6), rrot=(-10, 0, -6)))
+        }, feet(0.13, -0.03, -0.13, 0.03, 6, -6, lz=0.44 + 0.02 * b, rz=0.42 + 0.02 * b,
+                lrot=(-10, 0, 6), rrot=(-10, 0, -6)), torso(6 * b, 0, 4 * b))
     make_action(arm, "air", [(0, air_pose(0)), (20, air_pose(1)), (40, air_pose(0)), (60, air_pose(-1))], 80)
 
-    # land: impatto, si piega a fondo e torna su
+    # land: impatto assorbito con le gambe, braccia buttate avanti e in fuori, poi si rialza
     land0 = merge(air_pose(0), feet(0.13, -0.05, -0.13, 0.05, 8, -10), {"hips": {"loc": (0, 0, -0.1), "rot": (12, 0, 0)}})
-    land1 = merge(crouch, {"hips": {"loc": (0, 0.03, -0.36), "rot": (12, 0, 0)}, "spine": (24, 0, 0),
-                           "upper_arm.L": (-30, 4, 0), "upper_arm.R": (-30, -4, 0), "forearm.L": (-40, 0, 0),
-                           "forearm.R": (-40, 0, 0)}, feet(0.13, -0.06, -0.13, 0.06, 8, -10))
-    land2 = merge(crouch, {"hips": {"loc": (0, 0.02, -0.2), "rot": (12, 0, 0)}, "spine": (16, 0, 0), "upper_arm.L": (-16, 18, 0),
-                           "upper_arm.R": (-16, -18, 0)}, feet(0.12, -0.08, -0.12, 0.08, 8, -12))
+    land1 = merge(crouch, {"hips": {"loc": (0, 0.03, -0.37), "rot": (16, 0, 0)}, "spine": (26, 0, 0), "head": (-28, 0, 0),
+                           "upper_arm.L": (-48, 8, -12), "upper_arm.R": (-44, -6, 12), "forearm.L": (-46, 0, 0),
+                           "forearm.R": (-50, 0, 0)}, feet(0.13, -0.06, -0.13, 0.06, 8, -10))
+    land2 = merge(crouch, {"hips": {"loc": (0, 0.02, -0.21), "rot": (14, 0, 0)}, "spine": (16, 0, 0), "head": (-16, 0, 0),
+                           "upper_arm.L": (-28, 20, -6), "upper_arm.R": (-24, -18, 6), "forearm.L": (-44, 0, 0),
+                           "forearm.R": (-42, 0, 0)}, feet(0.12, -0.08, -0.12, 0.08, 8, -12))
     make_action(arm, "land", [(0, land0), (5, land1), (12, land2), (24, glide_pose(0))])
 
-    # soul: il sinistro di traverso nell'H-block, il destro lungo il rail sulla soul plate
+    # soul: il sinistro di traverso nell'H-block, il destro lungo il rail; si scivola verso sinistra.
+    # Braccio sinistro teso avanti nella direzione del grind, destro largo dietro, testa verso dove si va.
     def soul_pose(b):
-        return merge({
-            "hips": {"loc": (-0.02, 0.03, -0.2 + 0.008 * b), "rot": (10, 4, -8)},
-            "spine": (18, 0, 6), "chest": (6, 0, 8 + 2 * b), "neck": (-8, 0, -6), "head": (-10, 0, -14),
-            "upper_arm.L": (-30, -10 - 6 * b, -10), "upper_arm.R": (-14, 4 - 6 * b, 0),
-            "forearm.L": (-40, 0, 0), "forearm.R": (-30, 0, 0),
+        return add({
+            "hips": {"loc": (-0.02, 0.03, -0.2 + 0.008 * b), "rot": (8, 4 + 2 * b, -6)},
+            "spine": (14, 0, 0), "chest": (4, 0, 0), "neck": (-10, 0, 0), "head": (-16, 0, 0),
+            "shoulder.L": (0, -6, -4), "shoulder.R": (0, 2, 4),
+            "upper_arm.L": (-26 + 4 * b, -22 - 8 * b, -6), "upper_arm.R": (14 - 4 * b, 2 + 8 * b, 4),
+            "forearm.L": (-58, 0, 0), "forearm.R": (-54 + 6 * b, 0, 0),
             "hand.L": (0, 0, 12), "hand.R": (0, 0, -12),
-        }, feet(0.20, -0.01, -0.21, 0.04, 0, -90, lz=0.165, rz=0.19, lrot=(0, 0, 0), rrot=(0, -28, -95)))
+        }, feet(0.20, -0.01, -0.21, 0.04, 0, -90, lz=0.165, rz=0.19, lrot=(0, 0, 0), rrot=(0, -28, -95)),
+            torso(14 + 4 * b, 0, -3 * b), {"neck": (0, 0, 14), "head": (0, 0, 12)})
     make_action(arm, "soul", [(0, soul_pose(0)), (20, soul_pose(1)), (40, soul_pose(0)), (60, soul_pose(-1))], 80)
 
     # bail: in avanti sulle ginocchia, mani a terra (resta nella posa finale)

@@ -7,6 +7,8 @@ import type { CameraTuning } from "./cameraTuning";
 
 /** Sotto questa velocità la camera non cambia direzione (m/s). */
 const MIN_TRACK_SPEED = 1;
+/** Il bacino del corpo che cade sta più in alto dei piedi: quanto abbassarlo per la camera (m). */
+const FOCUS_DROP = 0.3;
 
 /**
  * Camera in terza persona (ADR 0005): resta alle spalle dello skater nella direzione
@@ -22,6 +24,8 @@ export class FollowCamera implements GameModule {
     scene: Scene,
     private readonly skater: Skater,
     private readonly tuning: CameraTuning["follow"],
+    /** Punto da seguire al posto dei piedi dello skater, quando c'è (il corpo che cade). */
+    private readonly focus: () => Vector3 | null = () => null,
   ) {
     this.direction = horizontal(skater.travelDirection) ?? new Vector3(0, 0, 1);
     this.look = this.lookTarget();
@@ -43,12 +47,18 @@ export class FollowCamera implements GameModule {
     this.camera.setTarget(this.look);
   }
 
+  /** Piedi dello skater, o il corpo che cade abbassato più o meno all'altezza dei piedi. */
+  private target(): Vector3 {
+    const focus = this.focus();
+    return focus ? new Vector3(focus.x, focus.y - FOCUS_DROP, focus.z) : this.skater.feet;
+  }
+
   private lookTarget(): Vector3 {
-    return this.skater.feet.add(new Vector3(0, this.tuning.lookHeight, 0));
+    return this.target().add(new Vector3(0, this.tuning.lookHeight, 0));
   }
 
   private desiredPosition(): Vector3 {
-    return this.skater.feet
+    return this.target()
       .add(new Vector3(0, this.tuning.height, 0))
       .subtract(this.direction.scale(this.tuning.distance));
   }

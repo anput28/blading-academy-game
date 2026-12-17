@@ -87,8 +87,9 @@ export class Game {
     );
     const avatarUrl = characterUrl();
     const avatar = avatarUrl ? await Avatar.load(scene, avatarUrl) : null;
-    loop.add(avatar ? new CharacterView(scene, skater, avatar, events) : new SkaterView(scene, skater));
-    loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow));
+    const character = avatar ? new CharacterView(scene, skater, avatar, events) : null;
+    loop.add(character ?? new SkaterView(scene, skater));
+    loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow, () => character?.focus ?? null));
     const hud = loop.add(new DebugHud(hudElement, engine, input, serviceKeys));
     hud.addLines(skaterHudLines(skater, events));
     loop.add(new TrickHud(document.body, skater, events));

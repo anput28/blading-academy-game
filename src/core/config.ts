@@ -11,3 +11,9 @@ export const MAX_STEPS_PER_FRAME = 4;
 
 /** Accelerazione di gravità (m/s²), unica per fisica e logica di gioco. */
 export const GRAVITY_ACCELERATION = 9.81;
+
+/**
+ * Gruppo di collisione dei pezzi del corpo inerte durante la caduta: urtano il livello ma
+ * restano invisibili alle collisioni dello skater (che altrimenti inciamperebbe su sé stesso).
+ */
+export const RAGDOLL_COLLISION_GROUP = 1 << 5;
