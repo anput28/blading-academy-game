@@ -14,7 +14,8 @@ const base: SkaterSnapshot = {
 describe("animazioni del personaggio", () => {
   it("fermo sta in idle, in movimento scorre", () => {
     expect(chooseClips(base).weights).toEqual({ idle: 1 });
-    expect(chooseClips({ ...base, speed: 3 }).weights).toEqual({ glide: 1 });
+    expect(chooseClips({ ...base, speed: 2 }).weights).toEqual({ glide_slow: 0.75, glide_fast: 0.25 });
+    expect(chooseClips({ ...base, speed: 8 }).weights).toEqual({ glide_fast: 1 });
     expect(chooseClips({ ...base, speed: 3, fakie: true }).weights).toEqual({ glide_fakie: 1 });
   });
 
@@ -27,16 +28,20 @@ describe("animazioni del personaggio", () => {
 
   it("la frenata si fonde secondo il comando, la carica accovaccia", () => {
     const brake = chooseClips({ ...base, speed: 4, drive: { kind: "brake", amount: 0.25 } });
-    expect(brake.weights).toEqual({ brake: 0.25, glide: 0.75 });
+    expect(brake.weights).toEqual({ brake: 0.25, glide_slow: 0.375, glide_fast: 0.375 });
     const crouch = chooseClips({ ...base, speed: 4, jumpCharge: 0.5 });
-    expect(crouch.weights).toEqual({ glide: 0.5, crouch: 0.5 });
+    expect(crouch.weights).toEqual({ glide_slow: 0.25, glide_fast: 0.25, jump_charge: 0.5 });
+    const crouchFakie = chooseClips({ ...base, speed: 4, fakie: true, jumpCharge: 1 });
+    expect(crouchFakie.weights).toEqual({ glide_fakie: 0, jump_charge_fakie: 1 });
   });
 
   it("gli altri stati hanno la loro animazione; l'atterraggio ammortizza", () => {
     expect(chooseClips({ ...base, state: "airborne" }).weights).toEqual({ air: 1 });
+    expect(chooseClips({ ...base, state: "airborne", fakie: true }).weights).toEqual({ air_fakie: 1 });
     expect(chooseClips({ ...base, state: "grinding" }).weights).toEqual({ soul: 1 });
-    expect(chooseClips({ ...base, state: "bailing" }).weights).toEqual({ bail: 1 });
-    expect(chooseClips({ ...base, speed: 4, sinceLanding: 0.1 }).weights).toEqual({ land: 1 });
+    expect(chooseClips({ ...base, state: "bailing" }).weights).toEqual({});
+    expect(chooseClips({ ...base, speed: 4, sinceLanding: 0.1 }).weights).toEqual({ land_impact: 1 });
+    expect(chooseClips({ ...base, speed: 4, sinceLanding: 0.3 }).weights).toEqual({ land_recover: 1 });
   });
 
   it("il mixer sfuma e tiene la somma a 1", () => {
