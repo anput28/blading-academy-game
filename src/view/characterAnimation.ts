@@ -2,27 +2,32 @@ import type { SkaterDrive } from "../sim/skater/Skater";
 import type { SkaterStateName } from "../sim/skater/states/types";
 
 /**
- * Le animazioni del personaggio di prova (scripts/blender/crea_nico.py). Tutte sul posto:
- * lo spostamento lo dà la simulazione.
+ * Le animazioni del personaggio di prova (scripts/blender/crea_nico.py) che il gioco usa già.
+ * Il file ha tutto il catalogo dell'ADR 0012; le altre voci aspettano i comportamenti nuovi
+ * della simulazione. Tutte sul posto: lo spostamento lo dà la simulazione. Nelle cadute il
+ * corpo è un ragdoll (ragdoll.ts), senza animazione.
  */
 export const CLIPS = [
   "idle",
-  "glide",
+  "glide_slow",
+  "glide_fast",
   "glide_fakie",
   "push",
   "push_fakie",
   "brake",
   "brake_fakie",
-  "crouch",
+  "jump_charge",
+  "jump_charge_fakie",
   "air",
-  "land",
+  "air_fakie",
+  "land_impact",
+  "land_recover",
   "soul",
-  "bail",
 ] as const;
 export type ClipName = (typeof CLIPS)[number];
 
 /** Si eseguono una volta dall'inizio, e restano ferme sull'ultimo fotogramma. */
-export const ONE_SHOT: ReadonlySet<ClipName> = new Set(["land", "bail"]);
+export const ONE_SHOT: ReadonlySet<ClipName> = new Set(["land_impact", "land_recover"]);
 
 /** Quello che serve per scegliere le animazioni: letto dalla simulazione. */
 export interface SkaterSnapshot {
@@ -45,8 +50,10 @@ export const ANIMATION_TUNING = {
   /** Velocità della spinta a bassa e ad alta velocità. */
   pushSlow: 0.8,
   pushFast: 1.35,
-  /** Quanto dura l'ammortizzata dopo l'atterraggio prima di sfumare (s). */
-  landHold: 0.35,
+  /** Durata dell'impatto all'atterraggio, poi il ritorno alla posa (s). */
+  landImpact: 0.15,
+  /** Quanto dura l'atterraggio in tutto prima di sfumare (s). */
+  landHold: 0.5,
 };
 
 export interface ClipTargets {
@@ -56,34 +63,42 @@ export interface ClipTargets {
 
 /** Sceglie le animazioni e i loro pesi (somma 1) dallo stato dello skater. */
 export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTargets {
-  if (s.state === "bailing") return { weights: { bail: 1 }, speeds: {} };
-  if (s.state === "airborne") return { weights: { air: 1 }, speeds: {} };
+  if (s.state === "bailing") return { weights: {}, speeds: {} };
+  if (s.state === "airborne") return { weights: { [s.fakie ? "air_fakie" : "air"]: 1 }, speeds: {} };
   if (s.state === "grinding") return { weights: { soul: 1 }, speeds: {} };
 
   const weights: Partial<Record<ClipName, number>> = {};
   const speeds: Partial<Record<ClipName, number>> = {};
-  if (s.sinceLanding < t.landHold) {
-    weights.land = 1;
+  if (s.sinceLanding < t.landImpact) {
+    weights.land_impact = 1;
+  } else if (s.sinceLanding < t.landHold) {
+    weights.land_recover = 1;
   } else if (s.drive.kind === "push") {
     const clip: ClipName = s.fakie ? "push_fakie" : "push";
     const ratio = s.maxPushSpeed > 0 ? Math.min(1, s.speed / s.maxPushSpeed) : 1;
     weights[clip] = 1;
     speeds[clip] = t.pushSlow + (t.pushFast - t.pushSlow) * ratio;
   } else {
-    const rest: ClipName = s.speed < t.idleSpeed ? "idle" : s.fakie ? "glide_fakie" : "glide";
-    if (s.drive.kind === "brake") {
-      const amount = clamp01(s.drive.amount);
-      weights[s.fakie ? "brake_fakie" : "brake"] = amount;
-      weights[rest] = 1 - amount;
-    } else {
-      weights[rest] = 1;
+    // a terra senza spingere: fermo, oppure scorre (rilassato piano, raccolto veloce)
+    const rest: Partial<Record<ClipName, number>> = {};
+    if (s.speed < t.idleSpeed) rest.idle = 1;
+    else if (s.fakie) rest.glide_fakie = 1;
+    else {
+      const fast = s.maxPushSpeed > 0 ? clamp01(s.speed / s.maxPushSpeed) : 0;
+      if (fast < 1) rest.glide_slow = 1 - fast;
+      if (fast > 0) rest.glide_fast = fast;
+    }
+    const brake = s.drive.kind === "brake" ? clamp01(s.drive.amount) : 0;
+    if (brake > 0) weights[s.fakie ? "brake_fakie" : "brake"] = brake;
+    for (const k of Object.keys(rest) as ClipName[]) {
+      if (1 - brake > 0) weights[k] = rest[k]! * (1 - brake);
     }
   }
   // La carica del salto accovaccia sopra qualunque animazione a terra
   const crouch = clamp01(s.jumpCharge);
   if (crouch > 0) {
     for (const k of Object.keys(weights) as ClipName[]) weights[k]! *= 1 - crouch;
-    weights.crouch = crouch;
+    weights[s.fakie ? "jump_charge_fakie" : "jump_charge"] = crouch;
   }
   return { weights, speeds };
 }

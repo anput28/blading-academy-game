@@ -307,8 +307,6 @@ def build_animations(arm):
             "forearm.L": (-42 - 10 * a, 0, 0), "forearm.R": (-40 + 10 * a, 0, 0),
             "hand.L": (0, 0, 12), "hand.R": (0, 0, -12),
         }, feet(0.115, -0.11, -0.115, 0.10, 8, -12)), torso(8 * a + 14 * look, 0, -3 * b))
-    make_action(arm, "glide", [(0, glide_pose(0)), (30, glide_pose(1, 0.4, 0.7)), (60, glide_pose(0, 0, 0.1)),
-                               (90, glide_pose(-1, -0.4, -0.7))], 120)
 
     # glide_fakie: va all'indietro guardando oltre la spalla sinistra
     look_back = {"chest": (2, 0, 22), "neck": (-6, 0, 22), "head": (-8, 4, 30)}
@@ -405,7 +403,6 @@ def build_animations(arm):
             "hand.L": (0, 0, 14), "hand.R": (0, 0, -14),
         }, feet(0.13, -0.02, -0.13, 0.02, 6, -6))
     crouch = crouch_pose(0)
-    make_action(arm, "crouch", [(0, crouch_pose(0)), (20, crouch_pose(1))], 40)
 
     # air: ginocchia raccolte, braccia larghe all'altezza delle spalle, una più alta, che correggono l'equilibrio
     def air_pose(b):
@@ -428,20 +425,23 @@ def build_animations(arm):
     land2 = merge(crouch, {"hips": {"loc": (0, 0.02, -0.21), "rot": (14, 0, 0)}, "spine": (16, 0, 0), "head": (-16, 0, 0),
                            "upper_arm.L": (-28, 20, -6), "upper_arm.R": (-24, -18, 6), "forearm.L": (-44, 0, 0),
                            "forearm.R": (-42, 0, 0)}, feet(0.12, -0.08, -0.12, 0.08, 8, -12))
-    make_action(arm, "land", [(0, land0), (5, land1), (12, land2), (24, glide_pose(0))])
 
-    # soul: il sinistro di traverso nell'H-block, il destro lungo il rail; si scivola verso sinistra.
-    # Braccio sinistro teso avanti nella direzione del grind, destro largo dietro, testa verso dove si va.
+    # soul (riferimento: Book of Grinds, "Soul"). Si scivola verso la sinistra del personaggio (+X).
+    # Il destro (dietro) è bloccato sulla soul plate, lungo il rail, sotto il corpo, in squat profondo;
+    # tutti e due i pattini puntano verso la marcia (il ginocchio dietro si piega in avanti);
+    # il sinistro (davanti) è teso in avanti lungo il rail nella direzione di marcia, di taglio
+    # nell'H-block e inclinato. Anche e busto sono girati verso dove si va; le braccia puntano avanti,
+    # nella direzione del grind, e la testa guarda lungo il rail.
     def soul_pose(b):
         return add({
-            "hips": {"loc": (-0.02, 0.03, -0.2 + 0.008 * b), "rot": (8, 4 + 2 * b, -6)},
-            "spine": (14, 0, 0), "chest": (4, 0, 0), "neck": (-10, 0, 0), "head": (-16, 0, 0),
-            "shoulder.L": (0, -6, -4), "shoulder.R": (0, 2, 4),
-            "upper_arm.L": (-26 + 4 * b, -22 - 8 * b, -6), "upper_arm.R": (14 - 4 * b, 2 + 8 * b, 4),
-            "forearm.L": (-58, 0, 0), "forearm.R": (-54 + 6 * b, 0, 0),
-            "hand.L": (0, 0, 12), "hand.R": (0, 0, -12),
-        }, feet(0.20, -0.01, -0.21, 0.04, 0, -90, lz=0.165, rz=0.19, lrot=(0, 0, 0), rrot=(0, -28, -95)),
-            torso(14 + 4 * b, 0, -3 * b), {"neck": (0, 0, 14), "head": (0, 0, 12)})
+            "hips": {"loc": (0.02 + 0.006 * b, 0.0, -0.34 + 0.008 * b), "rot": (10, 4 + 2 * b, 52)},
+            "spine": (12, 0, 14), "chest": (6, 0, 14), "neck": (-8, 0, 6), "head": (-14, 0, 8),
+            "shoulder.L": (0, 0, -6), "shoulder.R": (0, 0, 6),
+            "upper_arm.L": (-62 + 4 * b, 4 - 6 * b, -10), "upper_arm.R": (-58 - 4 * b, -10 + 6 * b, 14),
+            "forearm.L": (-34, 0, 0), "forearm.R": (-40 + 6 * b, 0, 0),
+            "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
+        }, feet(0.46, 0.02, -0.04, 0.02, 0, 90, lz=0.17, rz=0.19, lrot=(0, -22, 4), rrot=(0, -26, 92)),
+            torso(4 * b, 0, -2 * b))
     make_action(arm, "soul", [(0, soul_pose(0)), (20, soul_pose(1)), (40, soul_pose(0)), (60, soul_pose(-1))], 80)
 
     # bail: in avanti sulle ginocchia, mani a terra (resta nella posa finale)
@@ -456,4 +456,7 @@ def build_animations(arm):
         "hand.L": (40, 0, 0), "hand.R": (40, 0, 0),
     }, feet(0.15, 0.30, -0.15, 0.30, 4, -4, lrot=(70, 0, 4), rrot=(70, 0, -4), lz=0.12, rz=0.12))
     b3 = merge(b2, {"hips": {"loc": (0, -0.16, -0.61)}, "spine": (46, 0, 0), "head": (-30, 0, 0)})
-    make_action(arm, "bail", [(0, b0), (8, b1), (16, b2), (24, b3), (40, b3)])
+
+    # il resto del catalogo (ADR 0012) usa le pose qui sopra
+    import nico_catalogo
+    nico_catalogo.build(arm, dict(locals()))
