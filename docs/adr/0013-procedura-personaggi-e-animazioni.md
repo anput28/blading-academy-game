@@ -1,6 +1,6 @@
 # ADR 0013 — Procedura per personaggi e animazioni
 
-- **Stato:** Accettato (2026-12-14)
+- **Stato:** Accettato (2026-12-14); sostituito dall'ADR 0014 per il modello (sezioni 1 e 2), la sezione 3 sulle animazioni resta valida
 - **Data:** 2026-12-14
 - **Decisore:** Angelo (Project Manager / Design Architect)
 
