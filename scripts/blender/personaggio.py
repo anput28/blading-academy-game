@@ -136,7 +136,7 @@ def follow(obj, *sources):
     return obj
 
 
-def garment(name, volumes, color, human, tris, bone_of, adjust=None, apart=None, voxel=0.012, smooth=10, passes=8):
+def garment(name, volumes, color, human, tris, bone_of, adjust=None, apart=None, smooth=10, passes=8):
     """Un vestito: unisce i volumi in una forma sola, liscia, con i pesi del corpo che sta sotto.
 
     bone_of(punto, osso) -> osso da usare al suo posto, oppure None per toglierlo.
@@ -151,7 +151,7 @@ def garment(name, volumes, color, human, tris, bone_of, adjust=None, apart=None,
     if apart:
         move_sides(1)
     m = obj.modifiers.new("r", "REMESH")
-    m.mode, m.voxel_size, m.use_smooth_shade = "VOXEL", voxel, True
+    m.mode, m.voxel_size, m.use_smooth_shade = "VOXEL", 0.012, True
     m = obj.modifiers.new("s", "SMOOTH")
     m.factor, m.iterations = 0.5, smooth
     N.bake_modifiers(obj)

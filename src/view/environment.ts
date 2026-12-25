@@ -46,12 +46,12 @@ export class Environment {
     addVignette(scene);
   }
 
-  /** Materiale opaco a tinta unita, con la foschia. */
-  flatMaterial(name: string, rim = false): StandardMaterial {
+  /** Materiale opaco a tinta unita, con la foschia; `skater` aggiunge la luce di bordo e le tinte più chiare in ombra. */
+  flatMaterial(name: string, skater = false): StandardMaterial {
     const material = new StandardMaterial(name, this.scene);
     material.specularColor = Color3.Black();
     material.maxSimultaneousLights = 2;
-    new LookPlugin(material, this.shadows, rim);
+    new LookPlugin(material, this.shadows, skater);
     return material;
   }
 
@@ -150,7 +150,7 @@ class LookPlugin extends MaterialPluginBase {
   constructor(
     material: Material,
     private readonly shadows: SunShadows,
-    private readonly rim: boolean,
+    private readonly skater: boolean,
   ) {
     super(material, "Look", 200, undefined, false);
     this._pluginManager._addPlugin(this); // dopo il costruttore base: getCustomCode usa il campo qui sopra
@@ -203,10 +203,10 @@ vec3 lookTint = baseColor.rgb * diffuseColor;
 float lookSaturation = max(lookTint.r, max(lookTint.g, lookTint.b)) - min(lookTint.r, min(lookTint.g, lookTint.b));
 color.rgb = mix(color.rgb, max(color.rgb, lookTint), ${LOOK.glow.toFixed(2)} * smoothstep(0.28, 0.7, lookSaturation));
 color.rgb = mix(color.rgb, max(color.rgb, lookTint), ${LOOK.ledgeGlow.toFixed(2)} * (1.0 - step(0.01, distance(lookTint, ${glslColor(LOOK.ledgeTop)}))));
-${this.rim ? `color.rgb = mix(color.rgb, max(color.rgb, lookTint), ${LOOK.skaterGlow.toFixed(2)});` : ""}
+${this.skater ? `color.rgb = mix(color.rgb, max(color.rgb, lookTint), ${LOOK.skaterGlow.toFixed(2)});` : ""}
 vec3 lookRay = vPositionW - vEyePosition.xyz;
 float lookDistance = length(lookRay);
-${this.rim ? `float lookEdge = 1.0 - max(0.0, dot(normalW, -lookRay / lookDistance));
+${this.skater ? `float lookEdge = 1.0 - max(0.0, dot(normalW, -lookRay / lookDistance));
 color.rgb += ${glslColor(rim.color, rim.strength)} * lookEdge * lookEdge * lookEdge;` : ""}
 float lookFog = ${fog.max.toFixed(3)} * (1.0 - exp(-max(0.0, lookDistance - ${fog.start.toFixed(1)}) * ${fog.density.toFixed(5)}));
 color.rgb = mix(color.rgb, lookHaze(lookRay), lookFog);`,

@@ -11,7 +11,7 @@ export const LOCATION_BUDGET = {
 };
 
 /** Limiti di peso per un personaggio (issue #3). */
-export const CHARACTER_BUDGET = {
+const CHARACTER_BUDGET = {
   maxTriangles: 40_000,
   maxFileBytes: 2 * 1024 * 1024,
 };
@@ -28,7 +28,7 @@ export interface ValidationResult {
 
 const SCALE_TOLERANCE = 1e-3;
 
-/** Controlla che un documento glTF rispetti le convenzioni dell'ADR 0004. */
+/** Controlla che un documento glTF rispetti le convenzioni dell'ADR 0004 e, per i personaggi, quello che serve al gioco. */
 export function validateDocument(doc: Document, kind: AssetKind): ValidationResult {
   const errors: string[] = [];
   const triangles = countTriangles(doc);

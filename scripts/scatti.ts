@@ -86,19 +86,22 @@ const PLACES: Record<string, Place> = {
 
 const SUN = [-1.5, 0, -40] as const;
 const SHADE = [6.6, 0, -20] as const;
-const still = (at: readonly [number, number, number], dx: number, dz: number, speed: number) => place(...at, dx, dz, speed);
 
 /** Mezzo busto e pose del personaggio, sempre nel Tombstoned: ogni scatto con le sue inquadrature. */
 const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
   const bust: View[] = [0, 40, 90, 180].map((angle) => ({ name: `busto-${angle}`, angle, distance: 1.15, height: 1.6, target: 1.42 }));
   const full: View[] = [35, 145].map((angle) => ({ name: `${angle}`, angle, distance: 3.1, height: 1.5, target: 0.85 }));
   const pose = (name: string, speed: number, hold: string[], wait: number, tap?: string) => ({
-    shot: { name, at: still(SUN, 0.12, 1, speed), hold, tap, wait },
+    shot: { name, at: place(...SUN, 0.12, 1, speed), hold, tap, wait },
+    views: full,
+  });
+  const fall = (name: string, wait: number) => ({
+    shot: { name, at: `${place(...SUN, 0.12, 1, 6)} advance(20); game.skater.bail("wall");`, hold: [], wait },
     views: full,
   });
   return [
-    { shot: { name: "sole", at: still(SUN, -0.8, -0.6, 0), hold: [], wait: 0.7 }, views: [...bust, ...full] },
-    { shot: { name: "ombra", at: still(SHADE, 0, -1, 0), hold: [], wait: 0.7 }, views: [...bust, ...full] },
+    { shot: { name: "sole", at: place(...SUN, -0.8, -0.6, 0), hold: [], wait: 0.7 }, views: [...bust, ...full] },
+    { shot: { name: "ombra", at: place(...SHADE, 0, -1, 0), hold: [], wait: 0.7 }, views: [...bust, ...full] },
     pose("spinta-1", 4, ["KeyW"], 0.75),
     pose("spinta-2", 4, ["KeyW"], 1.05),
     pose("veloce", 7, [], 0.6),
@@ -108,8 +111,8 @@ const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
     pose("volo", 4, [], 0.3, "Space"),
     pose("atterraggio", 4, [], 0.72, "Space"),
     { shot: { name: "soul", at: place(11.95, 1.25, -30, 0, -1, 6), hold: [], tap: "KeyV", wait: 0.6 }, views: full },
-    { shot: { name: "caduta-1", at: `${still(SUN, 0.12, 1, 6)} advance(20); game.skater.bail("wall");`, hold: [], wait: 0.4 }, views: full },
-    { shot: { name: "caduta-2", at: `${still(SUN, 0.12, 1, 6)} advance(20); game.skater.bail("wall");`, hold: [], wait: 1.1 }, views: full },
+    fall("caduta-1", 0.4),
+    fall("caduta-2", 1.1),
   ];
 })();
 
