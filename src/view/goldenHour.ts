@@ -1,6 +1,6 @@
 /**
  * I valori dello stile "Ora d'oro" (ADR 0015), l'unico del gioco: approvati da Angelo sul prototipo,
- * si ritoccano solo mantenendo l'aspetto di docs/prototipi/stile-scelto.jpg.
+ * si ritoccano solo mantenendo l'aspetto di docs/prototipi/stile-scelto.jpg (il cielo è cambiato dopo: ADR 0015).
  */
 export const GOLDEN_HOUR = {
   /** Direzione in cui viaggia la luce del sole, assi di Babylon. */
@@ -8,8 +8,14 @@ export const GOLDEN_HOUR = {
   sun: { color: "#FFB04F", intensity: 1.75 },
   /** Luce del cielo (dall'alto) e rimbalzo (dal basso): sono il colore delle ombre. */
   sky: { up: "#8A84C8", down: "#B87A80", intensity: 0.825 },
-  dome: { top: "#7C8FD0", middle: "#F2B59A", horizon: "#FFCF94", glow: "#FFE3A6", disc: 1 },
-  /** Foschia: colore `dome.horizon`, che verso il sole diventa `dome.glow`. `max` lascia leggibile il fondo. */
+  /**
+   * Cielo azzurro da bella giornata (Angelo, 2026-12-25). All'orizzonte la foschia dorata è schiarita con
+   * `low` (di `haze` resta la quota indicata), che evita anche il grigio tra oro e azzurro. Dalla
+   * camera di gioco si vede soprattutto la parte bassa: l'azzurro comincia presto.
+   * Il sole (`sun`) è quasi bianco: un alone dorato sull'azzurro darebbe verde.
+   */
+  dome: { top: "#2F86D6", middle: "#7CC0EE", low: "#E9EEE6", haze: 0.35, horizon: "#FFCF94", glow: "#FFE3A6", sun: "#FFF8EA" },
+  /** Foschia sulle cose lontane: colore `dome.horizon`, che verso il sole diventa `dome.glow`. `max` lascia leggibile il fondo. */
   fog: { density: 0.0085, start: 10, max: 0.86 },
   /** Luce di bordo, solo sul personaggio. */
   rim: { color: "#FFC67A", strength: 0.55 },

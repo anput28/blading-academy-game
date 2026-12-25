@@ -30,6 +30,7 @@ Il riferimento è **Inside** di Playdead, **più colorato**. Se ne prende lo sti
 ![La variante scelta, dalla camera di gioco](../prototipi/stile-scelto.jpg)
 
 - **Luce:** sole dorato e basso dal lato città, ombre viola, foschia pesca leggera.
+- **Cielo:** azzurro da bella giornata, chiaro e appena dorato all'orizzonte (Angelo, 2026-12-25). Sostituisce il cielo pesca che si vede nell'immagine; sole, ombre e foschia sul park restano uguali.
 - **Superfici:** cemento color sabbia; coping arancio acceso.
 - **Ledge:** il piano resta chiaro anche in ombra, altrimenti si confonde col suolo.
 - **Colore d'accento di Angelo:** il marrone caldo della sua felpa (Angelo, 2026-12-25). Sostituisce il turchese che si vede nell'immagine.

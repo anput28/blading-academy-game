@@ -196,10 +196,11 @@ void main() { vDir = position; gl_Position = worldViewProjection * vec4(position
 void main() {
   vec3 d = normalize(vDir);
   float h = max(0.0, d.y);
-  vec3 c = mix(lookHaze(d), ${glslColor(LOOK.dome.middle)}, smoothstep(0.03, 0.28, h));
-  c = mix(c, ${glslColor(LOOK.dome.top)}, smoothstep(0.22, 0.75, h));
+  vec3 c = mix(${glslColor(LOOK.dome.low)}, lookHaze(d), ${LOOK.dome.haze.toFixed(2)} * (1.0 - smoothstep(0.0, 0.07, h)));
+  c = mix(c, ${glslColor(LOOK.dome.middle)}, smoothstep(0.04, 0.2, h));
+  c = mix(c, ${glslColor(LOOK.dome.top)}, smoothstep(0.15, 0.7, h));
   float a = dot(d, ${glslVector(sunTravel().scale(-1))});
-  c = mix(c, ${glslColor(LOOK.dome.glow)}, ${LOOK.dome.disc.toFixed(2)} * (0.45 * pow(max(0.0, a), 14.0) + smoothstep(0.9975, 0.9985, a)));
+  c = mix(c, ${glslColor(LOOK.dome.sun)}, min(1.0, 0.6 * pow(max(0.0, a), 24.0) + smoothstep(0.9975, 0.9985, a)));
   gl_FragColor = vec4(min(c, 1.0), 1.0);
 }`;
   const material = new ShaderMaterial("sky-dome", scene, "skyDome", { attributes: ["position"], uniforms: ["worldViewProjection"] });
