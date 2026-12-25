@@ -3,7 +3,7 @@
 - **Stato:** Accettato (2026-12-25)
 - **Data:** 2026-12-25
 - **Decisore:** Angelo (Project Manager / Design Architect)
-- **Vale per:** il branch `sviluppo-alternativo`, una versione del gioco a sé. Su `main` restano validi gli ADR 0013 e 0014.
+- **Vale per:** il branch `alternative-dev`, una versione del gioco a sé. Su `main` restano validi gli ADR 0013 e 0014.
 - **Sostituisce, in questo branch:** gli ADR 0013 e 0014.
 
 ## Contesto

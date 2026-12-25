@@ -87,6 +87,7 @@ src/
 - [Sistema di input](docs/input-system.md)
 - [Piano del primo traguardo](docs/piano-primo-traguardo.md)
 - [Materiale di riferimento per gli skatepark](docs/riferimenti-skatepark.md)
+- [Modo di lavorare](docs/modo-di-lavorare.md)
 - [Decisioni architetturali](docs/adr/)
 
 ## Licenze

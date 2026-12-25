@@ -1,5 +1,9 @@
 # blading-game
 
+## Workflow
+
+On the `alternative-dev` branch, follow `docs/modo-di-lavorare.md` (steps, sessions, approvals) and ADR 0015, which replaces ADRs 0013 and 0014 there.
+
 ## Agent skills
 
 ### Issue tracker
