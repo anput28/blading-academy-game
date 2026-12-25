@@ -31,6 +31,8 @@ Il riferimento è **Inside** di Playdead, **più colorato**. Se ne prende lo sti
 
 - **Luce:** sole dorato e basso dal lato città, ombre viola, foschia pesca leggera.
 - **Cielo:** azzurro da bella giornata, chiaro e appena dorato all'orizzonte (Angelo, 2026-12-25). Sostituisce il cielo pesca che si vede nell'immagine; sole, ombre e foschia sul park restano uguali.
+- **Nuvole e polvere** (chieste da Angelo il 2026-12-26): poche nuvole tonde che si spostano piano e granelli di polvere chiari nell'aria.
+- **Ombre più nitide** (chieste da Angelo il 2026-12-26): il luogo è fermo, quindi le sue ombre si disegnano una volta sola in una mappa grande; lo skater ha una mappa piccola che lo segue. Un oggetto del luogo che si muove non avrebbe l'ombra giusta: andrebbe aggiunto alla mappa dello skater.
 - **Superfici:** cemento color sabbia; coping arancio acceso.
 - **Ledge:** il piano resta chiaro anche in ombra, altrimenti si confonde col suolo.
 - **Colore d'accento di Angelo:** il marrone caldo della sua felpa (Angelo, 2026-12-25). Sostituisce il turchese che si vede nell'immagine.

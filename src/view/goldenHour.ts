@@ -15,6 +15,10 @@ export const GOLDEN_HOUR = {
    * Il sole (`sun`) è quasi bianco: un alone dorato sull'azzurro darebbe verde.
    */
   dome: { top: "#2F86D6", middle: "#7CC0EE", low: "#E9EEE6", haze: 0.35, horizon: "#FFCF94", glow: "#FFE3A6", sun: "#FFF8EA" },
+  /** Poche nuvole a sagoma semplice, due toni, che scorrono pianissimo. `speed` in gradi al secondo. */
+  clouds: { light: "#FFF9EE", shade: "#E3D3DC", opacity: 0.92, speed: 0.12 },
+  /** Polvere nell'aria, in un volume attorno alla camera: lato `box` e altezza in metri, `size` è il diametro dei granelli. */
+  dust: { color: "#FFEBC2", count: 1000, box: 26, height: 7, size: 0.04, opacity: 0.7 },
   /** Foschia sulle cose lontane: colore `dome.horizon`, che verso il sole diventa `dome.glow`. `max` lascia leggibile il fondo. */
   fog: { density: 0.0085, start: 10, max: 0.86 },
   /** Luce di bordo, solo sul personaggio. */

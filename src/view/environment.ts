@@ -1,44 +1,38 @@
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { Scene } from "@babylonjs/core/scene";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
-import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
-import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Effect } from "@babylonjs/core/Materials/effect";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
+import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
+import { CLOUDS_TOP, drawClouds } from "./clouds";
+import { addDust } from "./dust";
 import { GOLDEN_HOUR as LOOK } from "./goldenHour";
-
-const SHADOW_SIZE = 2048;
-const SHADOW_HEIGHT = 4; // altezza sopra il suolo in cui le ombre devono cadere giuste (m)
-const SUN_DISTANCE = 140; // distanza del sole dal centro dell'area in ombra (m)
-
-/** Zona del luogo coperta dalla mappa d'ombra (metri, assi di Babylon): più è piccola, più le ombre sono nitide. */
-export interface ShadowArea {
-  readonly x: readonly [min: number, max: number];
-  readonly z: readonly [min: number, max: number];
-}
+import { type ShadowArea, SunShadows } from "./sunShadows";
 
 export interface DressOptions {
   /** Colori per nome del materiale; dove manca vale il colore del file 3D. */
   colors?: Readonly<Record<string, string>>;
-  /** Luce di bordo, per staccare il personaggio dallo sfondo. */
-  rim?: boolean;
+  /** Lo skater: luce di bordo per staccarlo dallo sfondo, e ombra ridisegnata a ogni fotogramma. */
+  skater?: boolean;
 }
 
 /**
- * L'ambiente "Ora d'oro", uguale per tutti i luoghi: sole basso con ombre, luce e volta del cielo,
- * foschia, vignettatura. Li gestisce il gioco, non si esportano da Blender (ADR 0004).
+ * L'ambiente "Ora d'oro", uguale per tutti i luoghi: sole basso con ombre, luce e volta del cielo
+ * con le nuvole, polvere nell'aria, foschia, vignettatura. Li gestisce il gioco, non si esportano da Blender (ADR 0004).
  * La foschia sta nei materiali: chi entra in scena li prende da qui (`dress` o `flatMaterial`).
  */
 export class Environment {
-  private readonly shadows: ShadowGenerator;
+  private readonly shadows: SunShadows;
 
   constructor(
     private readonly scene: Scene,
@@ -46,8 +40,11 @@ export class Environment {
   ) {
     scene.clearColor = Color3.FromHexString(LOOK.dome.horizon).toColor4(1);
     addSkyLight(scene);
-    this.shadows = addSun(scene, shadowArea);
-    addDome(scene);
+    this.shadows = new SunShadows(scene, addSun(scene), shadowArea);
+    let time = 0;
+    scene.onBeforeRenderObservable.add(() => (time += scene.getEngine().getDeltaTime() / 1000));
+    addDome(scene, () => time);
+    addDust(scene, () => time);
     addVignette(scene);
   }
 
@@ -56,12 +53,12 @@ export class Environment {
     const material = new StandardMaterial(name, this.scene);
     material.specularColor = Color3.Black();
     material.maxSimultaneousLights = 2;
-    new LookPlugin(material, rim);
+    new LookPlugin(material, this.shadows, rim);
     return material;
   }
 
   /** Sostituisce i materiali caricati dal file 3D con quelli dello stile; le mesh opache fanno e ricevono ombra, se il file non dice altro. */
-  dress(meshes: readonly AbstractMesh[], { colors = {}, rim = false }: DressOptions = {}): void {
+  dress(meshes: readonly AbstractMesh[], { colors = {}, skater = false }: DressOptions = {}): void {
     const made = new Map<Material, StandardMaterial>();
     const casters: AbstractMesh[] = [];
     for (const mesh of meshes) {
@@ -69,7 +66,7 @@ export class Environment {
       if (!source) continue;
       let material = made.get(source);
       if (!material) {
-        material = this.flatMaterial(source.name, rim);
+        material = this.flatMaterial(source.name, skater);
         material.backFaceCulling = source.backFaceCulling;
         if (source instanceof PBRMaterial) {
           material.diffuseColor = source.albedoColor.toGammaSpace();
@@ -90,11 +87,18 @@ export class Environment {
       mesh.receiveShadows = shadows !== "none" && material.alpha === 1; // le reti trasparenti no: in ombra si noterebbero troppo
       if (shadows !== "none" && shadows !== "receive") casters.push(mesh);
     }
-    this.castShadows(casters);
+    if (skater) this.shadows.addSkater(casters);
+    else this.shadows.addPlace(casters);
   }
 
-  castShadows(meshes: readonly AbstractMesh[]): void {
-    for (const mesh of meshes) this.shadows.addShadowCaster(mesh, false);
+  /** Ombra di uno skater che ha già i suoi materiali. */
+  castSkaterShadow(meshes: readonly AbstractMesh[]): void {
+    this.shadows.addSkater(meshes);
+  }
+
+  /** Dove si trova il centro del corpo dello skater: attorno a quel punto si disegna la sua ombra. */
+  followSkater(center: () => Vector3): void {
+    this.shadows.target = center;
   }
 }
 
@@ -129,10 +133,27 @@ const VERTEX_COLOR_CODE = `
 vColor.rgb = mix(12.92 * vColor.rgb, 1.055 * pow(vColor.rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, vColor.rgb));
 #endif`;
 
+/** Entro questa distanza dalla camera (m) il bordo delle ombre del luogo si ammorbidisce: più in là i denti non si vedono. */
+const SOFT_EDGE_DISTANCE = 9;
+
+/** Quanta luce passa in un punto secondo una mappa d'ombra (0..1), con il bordo sfumato su `spread` pixel della mappa. */
+const SHADOW_CODE = `
+uniform highp sampler2DShadow skaterShadow;
+uniform highp sampler2DShadow placeShadow;
+float lookLight(highp sampler2DShadow map, mat4 matrix, vec3 world, float spread) {
+  vec3 p = (matrix * vec4(world, 1.0)).xyz * 0.5 + 0.5;
+  if (any(lessThan(p.xy, vec2(0.0))) || any(greaterThan(p.xy, vec2(1.0)))) return 1.0;
+  p.z = min(p.z, 0.9999); // il confronto è "minore di": con 1 la mappa vuota farebbe ombra
+  vec2 t = spread / vec2(textureSize(map, 0));
+  return 0.25 * (texture(map, p + vec3(t.x, t.y * 0.4, 0.0)) + texture(map, p + vec3(-t.x, -t.y * 0.4, 0.0))
+    + texture(map, p + vec3(-t.x * 0.4, t.y, 0.0)) + texture(map, p + vec3(t.x * 0.4, -t.y, 0.0)));
+}`;
+
 /** Tinte vivaci e ledge accesi anche in ombra, luce di bordo, foschia secondo distanza e direzione del sole. */
 class LookPlugin extends MaterialPluginBase {
   constructor(
     material: Material,
+    private readonly shadows: SunShadows,
     private readonly rim: boolean,
   ) {
     super(material, "Look", 200, undefined, false);
@@ -144,12 +165,43 @@ class LookPlugin extends MaterialPluginBase {
     return "LookPlugin";
   }
 
+  override getSamplers(samplers: string[]): void {
+    samplers.push("skaterShadow", "placeShadow");
+  }
+
+  override getUniforms(): { ubo: { name: string; size: number; type: string }[] } {
+    return {
+      ubo: [
+        { name: "skaterShadowMatrix", size: 16, type: "mat4" },
+        { name: "placeShadowMatrix", size: 16, type: "mat4" },
+      ],
+    };
+  }
+
+  override bindForSubMesh(uniforms: UniformBuffer, _scene: Scene, _engine: AbstractEngine, subMesh: SubMesh): void {
+    const { skater, place } = this.shadows.maps;
+    uniforms.updateMatrix("skaterShadowMatrix", skater.matrix);
+    uniforms.updateMatrix("placeShadowMatrix", place.matrix);
+    subMesh.effect?.setDepthStencilTexture("skaterShadow", skater.texture);
+    subMesh.effect?.setDepthStencilTexture("placeShadow", place.texture);
+  }
+
   override getCustomCode(type: string): { [point: string]: string } | null {
     if (type === "vertex") return { CUSTOM_VERTEX_MAIN_END: VERTEX_COLOR_CODE };
     if (type !== "fragment") return null;
     const { fog, rim } = LOOK;
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: hazeCode(),
+      CUSTOM_FRAGMENT_DEFINITIONS: hazeCode() + SHADOW_CODE,
+      // Il sole è l'ultima luce: `info` e `shadow` sono i suoi. Si sostituisce la sua parte
+      // con quella che tiene conto anche dello skater e, vicino, del bordo sfumato.
+      CUSTOM_FRAGMENT_BEFORE_FOG: `
+#ifdef SHADOWS
+float sunLight = shadow;
+if (distance(vPositionW, vEyePosition.xyz) < ${SOFT_EDGE_DISTANCE.toFixed(1)}) sunLight = lookLight(placeShadow, placeShadowMatrix, vPositionW, 0.9);
+sunLight *= lookLight(skaterShadow, skaterShadowMatrix, vPositionW, 0.9);
+diffuseBase += info.diffuse * (sunLight - shadow);
+color.rgb = clamp(diffuseBase * diffuseColor + vAmbientColor, 0.0, 1.0) * baseColor.rgb;
+#endif`,
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
 vec3 lookTint = baseColor.rgb * diffuseColor;
 float lookSaturation = max(lookTint.r, max(lookTint.g, lookTint.b)) - min(lookTint.r, min(lookTint.g, lookTint.b));
@@ -175,51 +227,35 @@ function addSkyLight(scene: Scene): void {
   sky.intensity = LOOK.sky.intensity;
 }
 
-/** Il sole e la sua unica mappa d'ombra, inquadrata sull'area del luogo in cui si pattina. */
-function addSun(scene: Scene, area: ShadowArea): ShadowGenerator {
-  const direction = sunTravel();
-  const sun = new DirectionalLight("sun", direction, scene);
+function addSun(scene: Scene): DirectionalLight {
+  const sun = new DirectionalLight("sun", sunTravel(), scene);
   sun.diffuse = Color3.FromHexString(LOOK.sun.color);
   sun.specular = Color3.Black();
   sun.intensity = LOOK.sun.intensity;
-  const center = new Vector3((area.x[0] + area.x[1]) / 2, 0, (area.z[0] + area.z[1]) / 2);
-  sun.position = center.subtract(direction.scale(SUN_DISTANCE));
-  sun.autoUpdateExtends = false;
-  sun.autoCalcShadowZBounds = false;
-  const view = Matrix.LookAtLH(sun.position, sun.position.add(direction), Vector3.Up());
-  const corners = area.x.flatMap((x) =>
-    [0, SHADOW_HEIGHT].flatMap((y) => area.z.map((z) => Vector3.TransformCoordinates(new Vector3(x, y, z), view))),
-  );
-  sun.orthoLeft = Math.min(...corners.map((c) => c.x));
-  sun.orthoRight = Math.max(...corners.map((c) => c.x));
-  sun.orthoBottom = Math.min(...corners.map((c) => c.y));
-  sun.orthoTop = Math.max(...corners.map((c) => c.y));
-  sun.shadowMinZ = 20;
-  sun.shadowMaxZ = 260;
-  const shadows = new ShadowGenerator(SHADOW_SIZE, sun);
-  shadows.usePercentageCloserFiltering = true;
-  shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
-  shadows.bias = 0.0012;
-  shadows.normalBias = 0.02;
-  return shadows;
+  return sun;
 }
 
-/** Volta del cielo sfumata, con il disco del sole. */
-function addDome(scene: Scene): void {
+/** Volta del cielo sfumata, con le nuvole e il disco del sole. */
+function addDome(scene: Scene, seconds: () => number): void {
   Effect.ShadersStore.skyDomeVertexShader = `precision highp float; attribute vec3 position; uniform mat4 worldViewProjection; varying vec3 vDir;
 void main() { vDir = position; gl_Position = worldViewProjection * vec4(position, 1.0); }`;
-  Effect.ShadersStore.skyDomeFragmentShader = `precision highp float; varying vec3 vDir; ${hazeCode()}
+  Effect.ShadersStore.skyDomeFragmentShader = `precision highp float; varying vec3 vDir; uniform float drift; uniform sampler2D clouds; ${hazeCode()}
 void main() {
   vec3 d = normalize(vDir);
   float h = max(0.0, d.y);
   vec3 c = mix(${glslColor(LOOK.dome.low)}, lookHaze(d), ${LOOK.dome.haze.toFixed(2)} * (1.0 - smoothstep(0.0, 0.07, h)));
   c = mix(c, ${glslColor(LOOK.dome.middle)}, smoothstep(0.04, 0.2, h));
   c = mix(c, ${glslColor(LOOK.dome.top)}, smoothstep(0.15, 0.7, h));
+  vec2 at = vec2(atan(d.z, d.x) / 6.2831853 + 0.5 + drift, asin(clamp(d.y, -1.0, 1.0)) / ${CLOUDS_TOP.toFixed(4)});
+  vec4 cloud = texture2D(clouds, at) * ${LOOK.clouds.opacity.toFixed(2)} * smoothstep(0.02, 0.16, h);
+  c = c * (1.0 - cloud.a) + cloud.rgb;
   float a = dot(d, ${glslVector(sunTravel().scale(-1))});
   c = mix(c, ${glslColor(LOOK.dome.sun)}, min(1.0, 0.6 * pow(max(0.0, a), 24.0) + smoothstep(0.9975, 0.9985, a)));
   gl_FragColor = vec4(min(c, 1.0), 1.0);
 }`;
-  const material = new ShaderMaterial("sky-dome", scene, "skyDome", { attributes: ["position"], uniforms: ["worldViewProjection"] });
+  const material = new ShaderMaterial("sky-dome", scene, "skyDome", { attributes: ["position"], uniforms: ["worldViewProjection", "drift"], samplers: ["clouds"] });
+  material.setTexture("clouds", drawClouds(scene));
+  material.onBindObservable.add(() => material.setFloat("drift", (seconds() * LOOK.clouds.speed) / 360));
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
   const dome = MeshBuilder.CreateSphere("sky-dome", { diameter: 1500, segments: 16 }, scene);

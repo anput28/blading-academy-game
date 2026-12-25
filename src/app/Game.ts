@@ -18,13 +18,14 @@ import { skaterHudLines } from "../ui/skaterHud";
 import { TrickHud } from "../ui/trickHud";
 import { TuningPanel } from "../ui/tuningPanel";
 import { createCameraTuningSet } from "../view/cameraTuning";
-import { Environment, type ShadowArea } from "../view/environment";
+import { Environment } from "../view/environment";
 import { FollowCamera } from "../view/FollowCamera";
 import { PROTOTYPE_CHARACTER_COLORS } from "../view/goldenHour";
 import { LevelDebugView } from "../view/levelDebug";
 import { Avatar } from "../view/avatar";
 import { CharacterView } from "../view/CharacterView";
 import { SkaterView } from "../view/SkaterView";
+import type { ShadowArea } from "../view/sunShadows";
 import { type Level, loadLevel } from "../world/level";
 
 /** Luoghi disponibili, con l'area coperta dalle ombre. */
@@ -39,6 +40,9 @@ function requestedLocation(): LocationName {
   const requested = new URLSearchParams(window.location.search).get("luogo");
   return requested !== null && Object.hasOwn(LOCATIONS, requested) ? (requested as LocationName) : "tombstoned";
 }
+
+/** Altezza del centro del corpo dello skater sopra i piedi (m). */
+const BODY_CENTER = 0.9;
 
 function assetUrl(kind: "locations" | "characters", name: string): string {
   return `${import.meta.env.BASE_URL}assets/${kind}/${name}/${name}.glb`;
@@ -98,12 +102,13 @@ export class Game {
     let character: CharacterView | null = null;
     if (capsuleRequested()) {
       const capsule = loop.add(new SkaterView(scene, skater));
-      environment.castShadows(capsule.meshes);
+      environment.castSkaterShadow(capsule.meshes);
     } else {
       const avatar = await Avatar.load(scene, assetUrl("characters", "angelo-prototipo"));
-      environment.dress(avatar.root.getChildMeshes(), { colors: PROTOTYPE_CHARACTER_COLORS, rim: true });
+      environment.dress(avatar.root.getChildMeshes(), { colors: PROTOTYPE_CHARACTER_COLORS, skater: true });
       character = loop.add(new CharacterView(scene, skater, avatar, events));
     }
+    environment.followSkater(() => character?.focus ?? skater.feet.add(skater.up.scale(BODY_CENTER)));
     loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow, () => character?.focus ?? null));
     const hud = loop.add(new DebugHud(hudElement, engine, input, serviceKeys));
     hud.addLines(skaterHudLines(skater, events));
