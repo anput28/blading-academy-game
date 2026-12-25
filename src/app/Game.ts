@@ -24,6 +24,9 @@ import { LevelDebugView } from "../view/levelDebug";
 import { Avatar } from "../view/avatar";
 import { CharacterView } from "../view/CharacterView";
 import { SkaterView } from "../view/SkaterView";
+// PROTOTIPO (branch prototype/stile): tre varianti di colore e luce, ?variant=A|B|C
+import { applyStyle } from "../view/prototipo-stile/style";
+import { currentVariant, mountSwitcher } from "../view/prototipo-stile/switcher";
 import { type Level, loadLevel } from "../world/level";
 
 /** Luoghi disponibili; il primo è quello di partenza. Si sceglie con `?luogo=<nome>` nell'indirizzo. */
@@ -36,9 +39,9 @@ function levelUrl(): string {
 }
 
 /** Personaggio di prova (scripts/blender/crea_nico.py); `?personaggio=capsula` torna alla capsula. */
-function characterUrl(): string | null {
+function characterUrl(name: string): string | null {
   if (new URLSearchParams(window.location.search).get("personaggio") === "capsula") return null;
-  return `${import.meta.env.BASE_URL}assets/characters/nico/nico.glb`;
+  return `${import.meta.env.BASE_URL}assets/characters/${name}/${name}.glb`;
 }
 
 /** Tutti gli eventi del gioco: l'unione di quelli dei moduli di simulazione. */
@@ -63,8 +66,10 @@ export class Game {
   static async create(engine: Engine, hudElement: HTMLElement): Promise<Game> {
     const scene = new Scene(engine);
     const physics = await enablePhysics(scene);
-    setupEnvironment(scene);
+    const variant = currentVariant();
+    if (!variant) setupEnvironment(scene);
     const level = await loadLevel(scene, levelUrl());
+    const style = variant ? applyStyle(scene, variant) : null;
 
     // Servizi condivisi
     const events = new EventBus<GameEvents>();
@@ -85,8 +90,9 @@ export class Game {
         random: Math.random,
       }),
     );
-    const avatarUrl = characterUrl();
+    const avatarUrl = characterUrl(style ? "angelo-prototipo" : "nico");
     const avatar = avatarUrl ? await Avatar.load(scene, avatarUrl) : null;
+    if (avatar) style?.dress(avatar.root.getChildMeshes());
     const character = avatar ? new CharacterView(scene, skater, avatar, events) : null;
     loop.add(character ?? new SkaterView(scene, skater));
     loop.add(new FollowCamera(scene, skater, cameraTuning.values.follow, () => character?.focus ?? null));
@@ -96,7 +102,7 @@ export class Game {
 
     // Strumenti di debug e tasti di servizio
     const levelDebug = new LevelDebugView(scene, level);
-    levelDebug.visible = import.meta.env.DEV;
+    levelDebug.visible = import.meta.env.DEV && !variant;
     const tuningPanel = new TuningPanel(tuningSets);
     serviceKeys.register("F3", "debug livello", () => (levelDebug.visible = !levelDebug.visible));
     serviceKeys.register("F4", "parametri", () => tuningPanel.toggle());
@@ -107,6 +113,8 @@ export class Game {
         ShowInspector(scene);
       });
     }
+
+    mountSwitcher(engine, variant);
 
     return new Game(scene, loop, events, level, skater, tuningSets);
   }
