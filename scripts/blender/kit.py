@@ -165,6 +165,15 @@ def quarter_curve(height: float, radius: float, segments: int):
     return pts
 
 
+def smooth_quarter_curve(height: float, radius: float, segments: int):
+    """Lo stesso arco di `quarter_curve`, diviso ad angoli uguali: più liscio anche vicino al coping, dove è ripido."""
+    top = math.acos((radius - height) / radius)
+    run = radius * math.sin(top)
+    pts = [(run - radius * math.sin(top * (1 - i / segments)), radius - radius * math.cos(top * (1 - i / segments))) for i in range(segments + 1)]
+    pts[0], pts[-1] = (0.0, height), (run, 0.0)
+    return pts
+
+
 def bank_curve(height: float, run: float):
     return [(0.0, height), (run, 0.0)]
 
@@ -209,18 +218,3 @@ def spawn(name: str, location, heading_deg: float, col) -> bpy.types.Object:
     obj.rotation_euler = (math.radians(-90), 0, math.radians(heading_deg))
     col.objects.link(obj)
     return obj
-
-
-def join_by_material(col: bpy.types.Collection, prefix: str) -> None:
-    """Unisce gli oggetti di una collezione per materiale: meno draw call nel gioco."""
-    groups: dict[str, list] = {}
-    for obj in list(col.objects):
-        if obj.type != "MESH" or not obj.data.materials:
-            continue
-        groups.setdefault(obj.data.materials[0].name, []).append(obj)
-    for mat_name, objs in groups.items():
-        if len(objs) < 2:
-            continue
-        with bpy.context.temp_override(active_object=objs[0], selected_editable_objects=objs, selected_objects=objs):
-            bpy.ops.object.join()
-        objs[0].name = f"{prefix}_{mat_name}"

@@ -5,6 +5,8 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PhysicsAggregate } from "@babylonjs/core/Physics/v2/physicsAggregate";
 import { PhysicsShapeType } from "@babylonjs/core/Physics/v2/IPhysicsEnginePlugin";
 import { type GrindKind, type Surface, isGrindKind, isSurface, roleOf } from "./conventions";
@@ -40,7 +42,7 @@ export interface Level {
 
 /**
  * Carica un luogo da GLB e lo interpreta secondo le convenzioni dell'ADR 0004:
- * geometria visibile così com'è, COL_ → corpi fisici statici invisibili,
+ * geometria visibile così com'è (con le immagini esterne indicate dai materiali), COL_ → corpi fisici statici invisibili,
  * GRIND_ → linee di grind, SPAWN_ → punto di partenza.
  */
 export async function loadLevel(scene: Scene, url: string): Promise<Level> {
@@ -53,7 +55,11 @@ export async function loadLevel(scene: Scene, url: string): Promise<Level> {
   for (const node of nodes) {
     const role = roleOf(node.name);
     if (role === "visual") {
-      if (node instanceof Mesh && node.getTotalVertices() > 0) level.visuals.push(node);
+      if (node instanceof Mesh && node.getTotalVertices() > 0) {
+        node.isPickable = false;
+        node.freezeWorldMatrix();
+        level.visuals.push(node);
+      }
       continue;
     }
     node.computeWorldMatrix(true);
@@ -99,8 +105,27 @@ export async function loadLevel(scene: Scene, url: string): Promise<Level> {
     }
   }
 
+  loadExternalImages(scene, level.visuals, url.slice(0, url.lastIndexOf("/") + 1));
+
   if (!spawnFound) console.warn("[level] nessun SPAWN_: partenza nell'origine");
   return level;
+}
+
+/**
+ * Immagini separate dalla geometria (ADR 0004): il materiale ne porta il nome nella proprietà `image`
+ * e il file sta accanto al GLB. Così si cambiano sostituendo il file, senza rigenerare il luogo.
+ */
+function loadExternalImages(scene: Scene, visuals: readonly Mesh[], folder: string): void {
+  for (const material of new Set(visuals.map((mesh) => mesh.material))) {
+    const image: unknown = material?.metadata?.gltf?.extras?.image;
+    if (!(material instanceof PBRMaterial) || typeof image !== "string") continue;
+    const texture = new Texture(folder + image, scene, {
+      invertY: false, // come nelle texture glTF: v parte dall'alto
+      onError: (message) => console.error(`[level] immagine ${image} non caricata: ${message ?? "errore sconosciuto"}`),
+    });
+    texture.anisotropicFilteringLevel = 8;
+    material.albedoTexture = texture;
+  }
 }
 
 /** Le mesh di un nodo: il nodo stesso, oppure i figli se la mesh ha più primitive. */

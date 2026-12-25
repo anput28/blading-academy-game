@@ -1,0 +1,26 @@
+{
+  "colors": {
+    "slab": "#DCC3A2", "ramp": "#F0DBBB", "ledge": "#E2C6A8", "ledge_top": "#FFF0D2", "coping": "#FF5A2C", "metal": "#6A5A78",
+    "fence": "#7A6078", "fence_post": "#6E5872", "bin": "#5B4660", "court": "#C98468", "hoop": "#6A5A78",
+    "asphalt": "#A98A94", "gravel": "#D6B79C", "bricks": "#C98F78", "sidewalk": "#D2B3A2", "dirt": "#C79A74",
+    "wall": "#EBCDB0", "tomb": "#E9CFBA", "cypress": "#4F6156", "trunk": "#5A4150",
+    "building_white": "#EBCBB4", "building_pink": "#E2A48E", "building_beige": "#E0B78F",
+    "bridge": "#B99DAE", "bridge_steel": "#9C82A0", "barrier": "#E0714F", "pier": "#D9B9AA",
+    "tire": "#3B2E44", "glass": "#5F5678",
+    "car_white": "#EAD8C8", "car_grey": "#A98BA0", "car_dark": "#5A4A68", "car_blue": "#A98BA0", "car_red": "#EAD8C8"
+  },
+  "graffiti": {
+    "image": "graffiti.png",
+    "size": 2048,
+    "regions": {
+      "spalla": { "rect": [0, 0, 2048, 568], "background": "wall" },
+      "parete": { "rect": [0, 576, 2048, 300], "background": "ramp" },
+      "funboxFronte": { "rect": [0, 884, 900, 380], "background": "ramp" },
+      "funboxLato": { "rect": [908, 884, 1140, 320], "background": "ramp" },
+      "mini": { "rect": [0, 1272, 900, 280], "background": "ramp" },
+      "ingresso": { "rect": [908, 1272, 800, 420], "background": "ramp" },
+      "pila": { "rect": [0, 1700, 800, 340], "background": "pier" }
+    }
+  },
+  "fence": { "image": "rete.png", "alpha": 0.5, "tiles_per_meter": 1.6 }
+}

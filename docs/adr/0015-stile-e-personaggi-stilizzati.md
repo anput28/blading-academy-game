@@ -37,7 +37,7 @@ Il riferimento è **Inside** di Playdead, **più colorato**. Se ne prende lo sti
 - **Graffiti:** quelli di "Foschia", poche sagome grandi con accenti rossi e gialli. Sono provvisori: vanno bene per la demo e si cambieranno in seguito.
 - **Prestazioni:** 60 fps in 1920×1080 su Intel UHD Graphics, senza fotogrammi persi.
 
-I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale per tutti i luoghi, in `src/view/environment.ts`. Il codice delle varianti è stato tolto. Resta provvisoria la ricolorazione del Tombstoned all'avvio (`src/view/tombstonedPaint.ts` e `murals.ts`), fino al park definitivo.
+I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale per tutti i luoghi, in `src/view/environment.ts`. I colori del Tombstoned e i riquadri dei graffiti sono in `scripts/assets/tombstoned.style.json`. Il codice di prova, varianti e ricolorazione all'avvio, è stato tolto.
 
 ### Personaggi
 
@@ -59,6 +59,10 @@ I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale
 ### Park
 
 Il Tombstoned tiene forme e misure attuali, su cui è tarata la pattinata. Si rifanno colori, luce, foschia e contorno, con graffiti originali a grandi macchie di colore.
+
+- **Grafica finita da Blender:** `build_tombstoned.py` produce poche mesh già unite, con i colori nei vertici. Il gioco le carica così come sono.
+- **Graffiti:** una sola immagine, `public/assets/locations/tombstoned/graffiti.png`, separata dalla geometria. Le lettere sono disegnate da zero, senza caratteri di terzi. Per cambiarli si sostituisce il file (vedi il [README](../../README.md#graffiti-del-tombstoned)).
+- **Pattinata protetta:** un test confronta collisioni, linee di grind e partenza del file pubblicato con quelle di prima, salvate in `scripts/assets/tombstoned.gameplay.json`. Se un giorno si cambiano apposta le misure del park, si aggiorna anche quel file.
 
 ### Contenuto della demo
 

@@ -5,16 +5,17 @@
  *   assets-src/locations/test-park/export/test-park.glb
  *     → public/assets/locations/test-park/test-park.glb
  *
- * Uso: npm run assets
+ * Uso: npm run assets                 tutti gli asset
+ *      npm run assets -- tombstoned   solo quelli indicati
  */
 import { readdir, mkdir, stat } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
-import { NodeIO } from "@gltf-transform/core";
-import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { dedup, meshopt, prune, textureCompress } from "@gltf-transform/functions";
-import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { MeshoptEncoder } from "meshoptimizer";
 import sharp from "sharp";
-import { LOCATION_BUDGET, validateDocument } from "./validate.ts";
+import { createIO } from "./gameplay.ts";
+import { externalImages, LOCATION_BUDGET, validateDocument } from "./validate.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SOURCE_DIR = path.join(ROOT, "assets-src");
@@ -40,14 +41,11 @@ function outputPathFor(source: string): string {
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
 async function main(): Promise<void> {
-  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
-  // L'encoder serve a scrivere i file compressi, il decoder a rileggerli.
-  const io = new NodeIO()
-    .registerExtensions(ALL_EXTENSIONS)
-    .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
-  const sources = await findExports(SOURCE_DIR);
+  const io = await createIO();
+  const wanted = process.argv.slice(2);
+  const sources = (await findExports(SOURCE_DIR)).filter((file) => wanted.length === 0 || wanted.includes(path.basename(file, ".glb")));
   if (sources.length === 0) {
-    console.log("Nessun file trovato in assets-src/**/export/*.glb");
+    console.log(`Nessun file trovato in assets-src/**/export/*.glb${wanted.length > 0 ? ` per: ${wanted.join(", ")}` : ""}`);
     return;
   }
 
@@ -58,6 +56,11 @@ async function main(): Promise<void> {
     const doc = await io.read(source);
 
     const { errors, triangles } = validateDocument(doc, { isLocation });
+    const output = outputPathFor(source);
+    const images = externalImages(doc);
+    for (const image of images) {
+      if (!existsSync(path.join(path.dirname(output), image))) errors.push(`manca l'immagine ${image} accanto a ${path.relative(ROOT, output)}`);
+    }
     if (errors.length > 0) {
       failed++;
       console.error(`✗ ${label}`);
@@ -68,14 +71,15 @@ async function main(): Promise<void> {
     await doc.transform(
       dedup(),
       // keepLeaves: gli Empty SPAWN_ non hanno mesh ma vanno conservati.
-      prune({ keepLeaves: true, keepExtras: true }),
+      // keepAttributes: le uv di un'immagine esterna sembrano inutilizzate, ma servono al gioco.
+      prune({ keepLeaves: true, keepExtras: true, keepAttributes: images.length > 0 }),
       // Quantizzazione + compressione meshopt (EXT_meshopt_compression): decodificata
       // nel browser dal decoder servito in locale (src/core/loaders.ts).
-      meshopt({ encoder: MeshoptEncoder, level: "high" }),
+      // 16 bit: una mesh unita è lunga quanto tutto il contesto, con meno si perderebbero i centimetri.
+      meshopt({ encoder: MeshoptEncoder, level: "high", quantizePosition: 16 }),
       textureCompress({ encoder: sharp, targetFormat: "webp" }),
     );
 
-    const output = outputPathFor(source);
     await mkdir(path.dirname(output), { recursive: true });
     await io.write(output, doc);
 

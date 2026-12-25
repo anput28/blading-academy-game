@@ -24,6 +24,8 @@ Regole:
 - **1 unità di Blender = 1 metro**, trasformazioni applicate (scala 1) prima dell'esportazione.
 - **Collezioni:** `visual`, `collision`, `grind`, `markers`.
 - **Una polilinea `GRIND_` è una catena continua**: un oggetto può contenerne più di una, ma senza biforcazioni.
+- **Immagini esterne** (Angelo, 2026-12-25, branch `alternative-dev`): un materiale con la proprietà `image` (es. `graffiti.png`) prende l'immagine da un file accanto al GLB, che si sostituisce senza toccare la geometria. `npm run assets` controlla che il file ci sia.
+- **Colori nei vertici:** la grafica può avere le tinte unite nei vertici (`COLOR_0`) invece che in tanti materiali, così si unisce in poche mesh.
 - **File in minuscolo con trattini:** `public/assets/locations/<luogo>/<luogo>.glb`.
 
 ### Pipeline

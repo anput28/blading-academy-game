@@ -25,7 +25,6 @@ import { LevelDebugView } from "../view/levelDebug";
 import { Avatar } from "../view/avatar";
 import { CharacterView } from "../view/CharacterView";
 import { SkaterView } from "../view/SkaterView";
-import { paintTombstoned } from "../view/tombstonedPaint";
 import { type Level, loadLevel } from "../world/level";
 
 /** Luoghi disponibili, con l'area coperta dalle ombre. */
@@ -75,8 +74,7 @@ export class Game {
     const location = requestedLocation();
     const level = await loadLevel(scene, assetUrl("locations", location));
     const environment = new Environment(scene, LOCATIONS[location]);
-    if (location === "tombstoned") paintTombstoned(scene, environment, level.visuals);
-    else environment.dress(level.visuals);
+    environment.dress(level.visuals);
 
     // Servizi condivisi
     const events = new EventBus<GameEvents>();

@@ -1,10 +1,15 @@
-"""Greybox del Tombstoned Skatepark (Bari, sotto il Ponte Adriatico) e del suo contesto.
+"""Tombstoned Skatepark (Bari, sotto il Ponte Adriatico) e il suo contesto, con la grafica finita.
 
 Ricostruzione "simile" dalle foto e dalla descrizione del posto: le misure sono stimate
 (nessun rilievo). Scena a tre livelli di dettaglio (ADR 0008):
 - park: 3D completo, collisioni e linee di grind;
 - contesto vicino (ponte, recinzioni, strade, muro del cimitero, auto, cipressi): 3D semplicissimo, senza collisioni;
 - città lontana: blocchi semplici (in seguito sostituiti da uno sfondo).
+
+Colori, riquadri dei graffiti e rete sono in scripts/assets/tombstoned.style.json, letto anche dallo
+script che disegna le immagini (scripts/assets/tombstoned-images.ts). La grafica esce già unita in poche
+mesh, con i colori nei vertici: il gioco la carica così com'è. Collisioni e linee di grind non dipendono
+dalla grafica: un test controlla che restino quelle su cui è tarata la pattinata.
 
 Assi: X attraverso il park (-X = lato cimitero), Y lungo il park
 (0 = ingresso principale, verso +Y l'ingresso secondario sotto la spalla del ponte), Z in alto.
@@ -15,6 +20,7 @@ Uso:
 Scrive <cartella-output>/tombstoned.blend e <cartella-output>/export/tombstoned.glb.
 """
 
+import json
 import math
 import os
 import random
@@ -25,6 +31,7 @@ from mathutils import Matrix
 
 sys.path.append(os.path.dirname(__file__))
 from export import export_glb  # noqa: E402
+from finitura import WHITE, Batch, corners_of, linear_color, smooth, vertex_color_material  # noqa: E402
 from kit import (  # noqa: E402
     bank_curve,
     box,
@@ -36,7 +43,6 @@ from kit import (  # noqa: E402
     fix_normals,
     tube,
     grind_lines,
-    join_by_material,
     material,
     mesh_object,
     prism,
@@ -44,6 +50,7 @@ from kit import (  # noqa: E402
     reset_scene,
     revolve,
     run_of,
+    smooth_quarter_curve,
     spawn,
 )
 
@@ -141,7 +148,11 @@ ISLAND = {"half_width": SLAB["x"] + ROAD["gravel"], "round_start": 0.0, "curb_wi
 # uguale alla prima, attorno alla punta tonda dell'isola dei due mezzi campi da basket recintati.
 FRONT = {"road": 7.0, "separator": 4.5, "island_end": -76.0}
 COURT = {"x": 11.0, "y": (-40.5, -57.0), "fence_height": 4.0, "hoop_x": 5.5}
-SEGMENTS = {"visual": 14, "collision": 8, "corner": 8}
+# Suddivisioni delle curve. Quelle della grafica si possono cambiare; quelle di collisioni e grind no.
+SEGMENTS = {"visual": 20, "collision": 8, "corner_visual": 12, "corner_collision": 4, "corner_grind": 6, "pier": 32}
+
+with open(os.path.join(os.path.dirname(__file__), "../assets/tombstoned.style.json"), encoding="utf-8") as style_file:
+    STYLE = json.load(style_file)
 
 rng = random.Random(28)
 
@@ -159,11 +170,7 @@ class Park:
         if coping:
             h = curve_visual[0][1]
             self.copings.append([(a[0], a[1], h), (b[0], b[1], h)])
-            pipe(f"{name}_coping", a, b, h, self.visual, self.mats["metal"])
-
-    def quarter(self, name, a, b, normal, height, radius, coping=True):
-        self.ramp(name, a, b, normal, quarter_curve(height, radius, SEGMENTS["visual"]), quarter_curve(height, radius, SEGMENTS["collision"]), coping)
-        return run_of(quarter_curve(height, radius, 2))
+            pipe(f"{name}_coping", a, b, h, self.visual, self.mats["coping"])
 
     def bank(self, name, a, b, normal, height, run):
         curve = bank_curve(height, run)
@@ -242,7 +249,7 @@ class Park:
             cut1 = rc if rounded[i] else 0.0
             a, b = (sx + dx * cut0, sy + dy * cut0), (ex - dx * cut1, ey - dy * cut1)
             lips[i] = (a, b)
-            self.ramp(f"{name}_{key}", a, b, n, quarter_curve(height, radius, SEGMENTS["visual"]), quarter_curve(height, radius, SEGMENTS["collision"]), coping=False)
+            self.ramp(f"{name}_{key}", a, b, n, smooth_quarter_curve(height, radius, SEGMENTS["visual"]), quarter_curve(height, radius, SEGMENTS["collision"]), coping=False)
 
         # Angoli stondati: la curva del quarter ruotata attorno al centro dell'arco
         for i in range(4):
@@ -250,34 +257,39 @@ class Park:
                 continue
             _, (a0, a1) = arc(i, 1)
             lo, hi = min(a0, a1), max(a0, a1)
-            for target, segs, steps, prefix in ((self.visual, SEGMENTS["visual"], SEGMENTS["corner"], ""), (self.collision, SEGMENTS["collision"], SEGMENTS["corner"] // 2, "COL_")):
-                curve = [(0.0, height)] + [(rc + s, z) for (s, z) in quarter_curve(height, radius, segs)]
+            visual_curve = smooth_quarter_curve(height, radius, SEGMENTS["visual"])
+            collision_curve = quarter_curve(height, radius, SEGMENTS["collision"])
+            for target, profile, steps, prefix in ((self.visual, visual_curve, SEGMENTS["corner_visual"], ""), (self.collision, collision_curve, SEGMENTS["corner_collision"], "COL_")):
+                curve = [(0.0, height)] + [(rc + s, z) for (s, z) in profile]
                 obj = revolve(f"{prefix}{name}_corner_{i}", curve, center(i), lo, hi, steps, target, self.mats["ramp"] if not prefix else None)
                 if prefix:
                     collider(obj, "concrete")
 
         # Coping: catene continue lungo i lati con quarter, attraverso gli angoli stondati
         start = next((i for i in range(4) if i in lips and not rounded[i - 1]), next(iter(lips)))
-        chains, chain = [], []
-        for k in range(4):
-            i = (start + k) % 4
-            if i not in lips:
-                continue
-            a, b = lips[i]
-            if not chain:
-                chain.append(a)
-            chain.append(b)
-            if rounded[i]:
-                chain += arc(i, 6)[0][1:-1]
-            else:
+
+        def coping_chains(steps):
+            chains, chain = [], []
+            for k in range(4):
+                i = (start + k) % 4
+                if i not in lips:
+                    continue
+                a, b = lips[i]
+                if not chain:
+                    chain.append(a)
+                chain.append(b)
+                if rounded[i]:
+                    chain += arc(i, steps)[0][1:-1]
+                else:
+                    chains.append(chain)
+                    chain = []
+            if chain:
                 chains.append(chain)
-                chain = []
-        if chain:
-            chains.append(chain)
-        for j, pts in enumerate(chains):
-            pts3 = [(x, y, height) for (x, y) in pts]
-            tube(f"{name}_coping_{j}", pts3, 0.03, self.visual, self.mats["metal"])
-            self.copings.append(pts3)
+            return [[(x, y, height) for (x, y) in pts] for pts in chains]
+
+        for j, pts in enumerate(coping_chains(SEGMENTS["corner_visual"])):
+            tube(f"{name}_coping_{j}", pts, 0.03, self.visual, self.mats["coping"])
+        self.copings += coping_chains(SEGMENTS["corner_grind"])
 
     def high_quarters(self):
         """Ingresso: due quarter alti con deck ampio, rampa davanti e rampa verso l'interno,
@@ -806,7 +818,7 @@ def bridge(col, mats):
 
 def pier(name, pos, top, col, mats):
     x, y = pos
-    r, sides = 0.9, 12
+    r, sides = 0.9, SEGMENTS["pier"]
     verts = []
     for z in (0.0, top):
         for k in range(sides):
@@ -814,55 +826,75 @@ def pier(name, pos, top, col, mats):
             verts.append((x + math.cos(a) * r, y + math.sin(a) * r, z))
     faces = [(k, (k + 1) % sides, sides + (k + 1) % sides, sides + k) for k in range(sides)]
     faces.append(tuple(range(sides + sides - 1, sides - 1, -1)))
-    mesh_object(name, verts, faces, col, mat=mats["pier"])
+    obj = mesh_object(name, verts, faces, col, mat=mats["pier"])
+    for poly in obj.data.polygons[:sides]:
+        poly.use_smooth = True
+
+
+# --- Grafica finita ----------------------------------------------------------------------
+# Gruppi in cui si unisce la grafica: poche mesh, quindi poche draw call.
+FAR = {"tomb", "building_white", "building_pink", "building_beige"}
+GROUND = {"asphalt", "gravel", "bricks", "sidewalk", "dirt", "court"}
+SMOOTH_ANGLE = 10.0  # sotto questo angolo due facce del park sono la stessa curva (il funbox ha spigoli da 14°)
+
+# Riquadri dipinti: materiale, quali facce ricoprono (centro c, normale n) e dove cade il punto p
+# sul riquadro (0..1, dal basso a sinistra). Le misure sono quelle del progetto, prima di WORLD_SCALE.
+PAINTED = {
+    "spalla": ("wall", lambda c, n: n.y < -0.9 and 44 < c.y < 48 and abs(c.x) < 15.6, lambda p: ((p.x + 15.5) / 31, p.z / 8.6)),
+    "parete": ("ramp", lambda c, n: 34.3 < c.y < 36.6 and n.y < -0.3 and n.z > 0.1, lambda p: ((p.x + 11) / 22, (p.y - 34.4) / 2.1)),
+    "funboxFronte": ("ramp", lambda c, n: 15 < c.y < 24 and -7.6 < c.x < 0 and n.y < -0.1 and n.z > 0.5, lambda p: ((p.x + 7.5) / 6, (p.y - 18.58) / 2.5)),
+    "funboxLato": ("ramp", lambda c, n: 15 < c.y < 32 and -5 < c.x < 0 and n.x > 0.1 and n.z > 0.5, lambda p: ((p.y - 18.58) / 9, (-1.5 - p.x) / 2.5)),
+    "mini": ("ramp", lambda c, n: 12 < c.y < 34 and c.x > 4.45 and n.y < -0.01 and abs(n.x) < 0.005 and n.z > 0.05, lambda p: ((p.x - 4.5) / 6, p.z / 1.0)),
+    "ingresso": ("ramp", lambda c, n: c.y < 12 and abs(c.x) > 5.9 and n.y > 0.01 and abs(n.x) < 0.005 and n.z > 0.05, lambda p: ((11 - abs(p.x)) / 5, p.z / 1.6)),
+    "pila": ("pier", lambda c, n: c.y > -10 and abs(n.z) < 0.1, lambda p: ((abs(p.x) - 5.6) / 1.8, p.z / 6.2)),
+}
+
+
+def graffiti_uv(region, u, v):
+    """Da un punto del riquadro (0..1) alle uv dell'immagine intera."""
+    x, y, w, h = STYLE["graffiti"]["regions"][region]["rect"]
+    size = STYLE["graffiti"]["size"]
+    u, v = min(1.0, max(0.0, u)), min(1.0, max(0.0, v))
+    return (x + u * w) / size, 1 - (y + (1 - v) * h) / size
+
+
+def finish(visual, context, target) -> None:
+    """Sostituisce gli oggetti di park e contesto con le mesh finite: tinte unite, graffiti, rete."""
+    batches = {name: Batch() for name in ("park", "structure", "ground", "far", "fence", "graffiti")}
+    park_objects, context_objects = list(visual.objects), list(context.objects)
+    park = list(corners_of(park_objects))
+    smooth(park, SMOOTH_ANGLE)
+    tiles = STYLE["fence"]["tiles_per_meter"] * WORLD_SCALE
+
+    for group, faces in (("park", park), ("structure", corners_of(context_objects))):
+        for obj, poly, points, normals in faces:
+            name = obj.data.materials[0].name
+            region = next((k for k, (mat, covers, _) in PAINTED.items() if mat == name and covers(poly.center, poly.normal)), None)
+            if region:
+                locate = PAINTED[region][2]
+                batches["graffiti"].add(points, normals, WHITE, [graffiti_uv(region, *locate(p)) for p in points])
+                continue
+            if name == "fence":
+                uvs = [((p.x + p.y) * tiles, p.z * tiles) for p in points]
+                batches["fence"].add(points, normals, linear_color(STYLE["colors"][name]), uvs)
+                continue
+            # il piano dei ledge ha un colore suo, che il gioco tiene chiaro anche in ombra
+            tint = "ledge_top" if group == "park" and name == "ledge" and poly.normal.z > 0.6 else name
+            batch = "far" if name in FAR else "ground" if name in GROUND else group
+            batches[batch].add(points, normals, linear_color(STYLE["colors"][tint]), [(0.0, 0.0)] * len(points))
+
+    flat = vertex_color_material("tinte")
+    mats = {
+        "graffiti": vertex_color_material("graffiti", image=STYLE["graffiti"]["image"]),
+        "fence": vertex_color_material("rete", image=STYLE["fence"]["image"], alpha=STYLE["fence"]["alpha"], double_sided=True),
+    }
+    for obj in park_objects + context_objects:
+        bpy.data.objects.remove(obj)
+    for name, batch in batches.items():
+        batch.build(f"tombstoned_{name}", mats.get(name, flat), target)
 
 
 # --- Main ----------------------------------------------------------------------------
-def materials():
-    mats = _materials()
-    mats["fence"].use_backface_culling = False  # rete visibile da entrambi i lati (doubleSided)
-    return mats
-
-
-def _materials():
-    m = material
-    return {
-        "slab": m("slab", (0.58, 0.58, 0.56), roughness=0.9),
-        "ramp": m("ramp", (0.66, 0.66, 0.64), roughness=0.85),
-        "ledge": m("ledge", (0.75, 0.74, 0.7), roughness=0.85),
-        # Metalli non metallici nel greybox: senza mappa d'ambiente nel gioco risulterebbero neri.
-        "metal": m("metal", (0.55, 0.57, 0.6), roughness=0.4),
-        "fence": m("fence", (0.45, 0.47, 0.48), roughness=0.6, alpha=0.25),
-        "fence_post": m("fence_post", (0.4, 0.42, 0.43), roughness=0.5),
-        "bin": m("bin", (0.16, 0.17, 0.18), roughness=0.6),
-        "tire": m("tire", (0.06, 0.06, 0.06), roughness=0.9),
-        "court": m("court", (0.36, 0.38, 0.4), roughness=0.9),
-        "hoop": m("hoop", (0.15, 0.25, 0.5), roughness=0.5),
-        "asphalt": m("asphalt", (0.27, 0.27, 0.28), roughness=0.95),
-        "gravel": m("gravel", (0.72, 0.7, 0.66), roughness=1.0),
-        "bricks": m("bricks", (0.6, 0.55, 0.5), roughness=0.95),
-        "sidewalk": m("sidewalk", (0.62, 0.6, 0.57), roughness=0.95),
-        "dirt": m("dirt", (0.5, 0.45, 0.33), roughness=1.0),
-        "wall": m("wall", (0.86, 0.84, 0.78), roughness=0.9),
-        "tomb": m("tomb", (0.9, 0.89, 0.86), roughness=0.9),
-        "cypress": m("cypress", (0.1, 0.22, 0.12), roughness=1.0),
-        "trunk": m("trunk", (0.3, 0.22, 0.15), roughness=1.0),
-        "building_white": m("building_white", (0.9, 0.9, 0.88), roughness=0.9),
-        "building_pink": m("building_pink", (0.88, 0.7, 0.66), roughness=0.9),
-        "building_beige": m("building_beige", (0.85, 0.78, 0.64), roughness=0.9),
-        "bridge": m("bridge", (0.85, 0.83, 0.76), roughness=0.7),
-        "bridge_steel": m("bridge_steel", (0.78, 0.77, 0.72), roughness=0.6),
-        "barrier": m("barrier", (0.85, 0.35, 0.22), roughness=0.6),
-        "pier": m("pier", (0.82, 0.81, 0.77), roughness=0.9),
-        "glass": m("glass", (0.2, 0.24, 0.28), roughness=0.2),
-        "car_white": m("car_white", (0.88, 0.88, 0.88), roughness=0.4),
-        "car_grey": m("car_grey", (0.5, 0.52, 0.55), roughness=0.4),
-        "car_dark": m("car_dark", (0.12, 0.13, 0.15), roughness=0.4),
-        "car_blue": m("car_blue", (0.15, 0.25, 0.5), roughness=0.4),
-        "car_red": m("car_red", (0.6, 0.12, 0.1), roughness=0.4),
-    }
-
-
 def scale_world(factor: float) -> None:
     """Scala tutta la scena attorno all'origine, direttamente nei vertici (scala degli oggetti = 1, ADR 0004)."""
     matrix = Matrix.Scale(factor, 4)
@@ -879,13 +911,12 @@ def main() -> None:
 
     reset_scene()
     cols = tuple(collection(n) for n in ("visual", "collision", "grind", "markers", "context"))
-    mats = materials()
+    # durante la costruzione il materiale dice solo di che cosa è fatto un pezzo: i colori arrivano con `finish`
+    mats = {name: material(name, linear_color(code)) for name, code in STYLE["colors"].items()}
     Park(cols, mats).build()
     build_context(cols[4], mats)
+    finish(cols[0], cols[4], cols[0])
     scale_world(WORLD_SCALE)
-    # Meno draw call: grafica unita per materiale (park e contesto separati)
-    join_by_material(cols[0], "park")
-    join_by_material(cols[4], "context")
 
     blend_path = os.path.join(out_dir, "tombstoned.blend")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)

@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "assets": "node scripts/assets/process.ts",
+    "graffiti": "node scripts/assets/tombstoned-images.ts",
     "scatti": "node scripts/scatti.ts"
   },
   "dependencies": {

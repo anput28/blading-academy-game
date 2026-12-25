@@ -23,7 +23,7 @@ const SCALE_TOLERANCE = 1e-3;
 /** Controlla che un documento glTF rispetti le convenzioni dell'ADR 0004. */
 export function validateDocument(doc: Document, options: ValidationOptions): ValidationResult {
   const errors: string[] = [];
-  let triangles = 0;
+  const triangles = countTriangles(doc);
   let collisions = 0;
   let spawns = 0;
 
@@ -37,7 +37,6 @@ export function validateDocument(doc: Document, options: ValidationOptions): Val
     if (bad) errors.push(`${where}: prefisso sconosciuto ${bad} (validi: ${Object.values(PREFIXES).join(", ")})`);
 
     const role = roleOf(name);
-    if (mesh) triangles += countTriangles(mesh);
 
     if (role === "collision" || role === "grind") {
       const scale = node.getScale();
@@ -107,13 +106,27 @@ export function validateDocument(doc: Document, options: ValidationOptions): Val
   return { errors, triangles };
 }
 
+/** Triangoli di tutte le mesh del file, collisioni comprese. */
+export function countTriangles(doc: Document): number {
+  return doc.getRoot().listNodes().reduce((total, node) => total + meshTriangles(node.getMesh()), 0);
+}
+
+/**
+ * Immagini separate dalla geometria: il file 3D ne porta solo il nome, nella proprietà `image` del
+ * materiale, e il gioco le carica dalla cartella del luogo (ADR 0004).
+ */
+export function externalImages(doc: Document): string[] {
+  const images = doc.getRoot().listMaterials().map((material) => material.getExtras().image);
+  return [...new Set(images.filter((image): image is string => typeof image === "string"))];
+}
+
 function allPrimitives(mesh: Mesh, mode: number): boolean {
   return mesh.listPrimitives().every((p) => p.getMode() === mode);
 }
 
-function countTriangles(mesh: Mesh): number {
+function meshTriangles(mesh: Mesh | null): number {
   let total = 0;
-  for (const prim of mesh.listPrimitives()) {
+  for (const prim of mesh?.listPrimitives() ?? []) {
     if (prim.getMode() !== Primitive.Mode.TRIANGLES) continue;
     const count = prim.getIndices()?.getCount() ?? prim.getAttribute("POSITION")?.getCount() ?? 0;
     total += count / 3;

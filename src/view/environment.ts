@@ -60,7 +60,7 @@ export class Environment {
     return material;
   }
 
-  /** Sostituisce i materiali caricati dal file 3D con quelli dello stile; le mesh fanno e ricevono ombra. */
+  /** Sostituisce i materiali caricati dal file 3D con quelli dello stile; le mesh opache fanno e ricevono ombra. */
   dress(meshes: readonly AbstractMesh[], { colors = {}, rim = false }: DressOptions = {}): void {
     const made = new Map<Material, StandardMaterial>();
     for (const mesh of meshes) {
@@ -73,13 +73,18 @@ export class Environment {
         if (source instanceof PBRMaterial) {
           material.diffuseColor = source.albedoColor.toGammaSpace();
           material.diffuseTexture = source.albedoTexture;
+          if (source.needAlphaBlending()) {
+            material.alpha = source.alpha;
+            material.useAlphaFromDiffuseTexture = source.albedoTexture !== null;
+            if (material.diffuseTexture) material.diffuseTexture.hasAlpha = true;
+          }
         }
         const color = colors[source.name];
         if (color) material.diffuseColor = Color3.FromHexString(color);
         made.set(source, material);
       }
       mesh.material = material;
-      mesh.receiveShadows = true;
+      mesh.receiveShadows = material.alpha === 1; // le reti trasparenti no: in ombra si noterebbero troppo
     }
     this.castShadows(meshes);
   }
@@ -114,6 +119,12 @@ vec3 lookHaze(vec3 d) {
 }`;
 }
 
+/** I colori dei vertici sono lineari nel file glTF; i materiali dello stile lavorano con i colori sRGB. */
+const VERTEX_COLOR_CODE = `
+#ifdef VERTEXCOLOR
+vColor.rgb = mix(12.92 * vColor.rgb, 1.055 * pow(vColor.rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, vColor.rgb));
+#endif`;
+
 /** Tinte vivaci e ledge accesi anche in ombra, luce di bordo, foschia secondo distanza e direzione del sole. */
 class LookPlugin extends MaterialPluginBase {
   constructor(
@@ -130,6 +141,7 @@ class LookPlugin extends MaterialPluginBase {
   }
 
   override getCustomCode(type: string): { [point: string]: string } | null {
+    if (type === "vertex") return { CUSTOM_VERTEX_MAIN_END: VERTEX_COLOR_CODE };
     if (type !== "fragment") return null;
     const { fog, rim } = LOOK;
     return {

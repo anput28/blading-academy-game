@@ -20,6 +20,7 @@ npm run dev
 | `npm run preview` | Serve la build di produzione in locale |
 | `npm run scatti` | Immagini dalla camera di gioco e misura degli fps (vedi sotto) |
 | `npm run assets` | Controlla e ottimizza i GLB esportati da Blender (vedi sotto) |
+| `npm run graffiti` | Ridisegna i graffiti e la rete del Tombstoned (vedi sotto) |
 
 Il deploy su GitHub Pages avviene in automatico a ogni push su `main` o `alternative-dev` (vedi `.github/workflows/deploy.yml`): `main` in `/`, `alternative-dev` in `/alternative/`.
 
@@ -51,7 +52,7 @@ Le convenzioni per Blender (prefissi `COL_`, `GRIND_`, `SPAWN_` e proprietà `su
    blender -b assets-src/locations/<luogo>/<luogo>.blend --python scripts/blender/export.py
    ```
    Il file viene scritto in `assets-src/locations/<luogo>/export/<luogo>.glb`.
-2. Controlla e ottimizza: `npm run assets` → `public/assets/locations/<luogo>/<luogo>.glb`.
+2. Controlla e ottimizza: `npm run assets` → `public/assets/locations/<luogo>/<luogo>.glb`. Con `npm run assets -- <luogo>` lavora solo su quel file.
 
 I luoghi generati da script si rigenerano da zero con:
 ```bash
@@ -60,6 +61,14 @@ blender -b --factory-startup --python scripts/blender/build_test_park.py -- asse
 ```
 
 Il gioco parte sul Tombstoned Skatepark ([ADR 0008](docs/adr/0008-scena-tombstoned.md)); lo skatepark di prova si apre aggiungendo `?luogo=test-park` all'indirizzo. `?personaggio=capsula` mette la capsula di prova al posto del personaggio.
+
+### Graffiti del Tombstoned
+
+I graffiti stanno in `public/assets/locations/tombstoned/graffiti.png`, separati dal file 3D. Per cambiarli basta sostituire l'immagine e ricaricare la pagina.
+
+- **Riquadri:** ogni zona dipinta del park prende un riquadro dell'immagine. Posizione e misura (`[x, y, larghezza, altezza]`, in pixel su 2048×2048, dall'alto a sinistra) sono in [scripts/assets/tombstoned.style.json](scripts/assets/tombstoned.style.json). Un'immagine quadrata più grande va bene, se mantiene le proporzioni.
+- **Fondo:** ogni riquadro va riempito fino ai bordi con il colore della rampa o del muro, altrimenti si vede lo stacco. L'immagine non ha trasparenza.
+- **`npm run graffiti`** ridisegna quelli attuali e sovrascrive l'immagine: non va usato dopo averla sostituita.
 
 ## Immagini e fps
 
@@ -86,7 +95,7 @@ content/        dati dei contenuti (JSON): parametri (tuning/), trick (tricks/),
 scripts/
   blender/      esportazione da Blender e costruzione dei luoghi (Tombstoned, park di prova)
   mocap/        dai dati di FreeMoCap alle animazioni (ADR 0013), quando arriva la prima
-  assets/       controllo e ottimizzazione dei GLB
+  assets/       controllo e ottimizzazione dei GLB, colori e immagini del Tombstoned
 src/
   app/          composizione del gioco: registra i moduli (ADR 0006)
   core/         game loop, eventi, azioni astratte, schemi dei parametri
