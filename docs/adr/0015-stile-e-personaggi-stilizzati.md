@@ -36,7 +36,7 @@ Il riferimento è **Inside** di Playdead, **più colorato**. Se ne prende lo sti
 - **Graffiti:** quelli di "Foschia", poche sagome grandi con accenti rossi e gialli. Sono provvisori: vanno bene per la demo e si cambieranno in seguito.
 - **Prestazioni:** 60 fps in 1920×1080 su Intel UHD Graphics, senza fotogrammi persi.
 
-Il codice delle prove, con i valori esatti di colori e luce, è nel branch `prototype/stile` (`src/view/prototipo-stile/`, variante D). È da riscrivere, non da copiare.
+Il codice delle prove, con i valori esatti di colori e luce, è in `src/view/prototipo-stile/` (variante D, quella di partenza). È codice di prova: nel primo blocco si riscrive e si toglie.
 
 ### Personaggi
 
