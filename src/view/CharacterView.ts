@@ -16,7 +16,7 @@ const RAGDOLL_TUMBLE = 0.5; // rotazione in avanti del corpo che cade, per m/s d
 const RAGDOLL_TUMBLE_MAX = 4; // rotazione massima (rad/s)
 
 /**
- * Lo skater con il personaggio di prova (scripts/blender/crea_nico.py): orientato come il
+ * Lo skater con il suo personaggio (Angelo, scripts/blender/build_angelo.py): orientato come il
  * controller, con le animazioni scelte dallo stato della simulazione e fuse con i pesi.
  * In curva il corpo resta dritto; sul grind pende secondo l'equilibrio; cadendo diventa inerte.
  */

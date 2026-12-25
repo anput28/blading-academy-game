@@ -2,9 +2,9 @@ import type { SkaterDrive } from "../sim/skater/Skater";
 import type { SkaterStateName } from "../sim/skater/states/types";
 
 /**
- * Le animazioni del personaggio di prova (scripts/blender/crea_nico.py) che il gioco usa già.
- * Il file ha tutto il catalogo dell'ADR 0012; le altre voci aspettano i comportamenti nuovi
- * della simulazione. Tutte sul posto: lo spostamento lo dà la simulazione. Nelle cadute il
+ * Le animazioni del personaggio che il gioco usa già. Il catalogo intero è nell'ADR 0012 e la prima
+ * stesura in scripts/blender/nico_pose.py; le altre voci aspettano i comportamenti nuovi della
+ * simulazione. `npm run assets` rifiuta un personaggio a cui ne manca una. Tutte sul posto: lo spostamento lo dà la simulazione. Nelle cadute il
  * corpo è un ragdoll (ragdoll.ts), senza animazione.
  */
 export const CLIPS = [

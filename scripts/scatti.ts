@@ -2,6 +2,7 @@
  * Immagini dalla camera di gioco e misura degli fps, con Chrome senza finestra in 1920×1080.
  *
  *   npm run scatti -- foto <cartella>        le inquadrature fisse del luogo, sempre uguali
+ *   npm run scatti -- personaggio <cartella> il personaggio da vicino: mezzo busto e pose, al sole e in ombra
  *   npm run scatti -- fps <cartella>         come su uno schermo a 60 Hz: è la misura da riportare nei ticket
  *   npm run scatti -- fps-libero <cartella>  senza limite di fotogrammi: quanto margine resta
  *
@@ -31,6 +32,15 @@ interface Shot {
   wait: number;
 }
 
+/** Un'inquadratura del personaggio da vicino: angolo dal davanti (gradi), distanza e altezze (m). */
+interface View {
+  name: string;
+  angle: number;
+  distance: number;
+  height: number;
+  target: number;
+}
+
 interface Place {
   shots: Shot[];
   /** Partenze delle corse su cui si misurano gli fps. */
@@ -43,7 +53,7 @@ interface Page {
   close(): Promise<void>;
 }
 
-const MODES = ["foto", "fps", "fps-libero"];
+const MODES = ["foto", "personaggio", "fps", "fps-libero"];
 const RUN_SECONDS = 4;
 const LOST_MS = 25;
 
@@ -74,6 +84,35 @@ const PLACES: Record<string, Place> = {
   },
 };
 
+const SUN = [-1.5, 0, -40] as const;
+const SHADE = [6.6, 0, -20] as const;
+const still = (at: readonly [number, number, number], dx: number, dz: number, speed: number) => place(...at, dx, dz, speed);
+
+/** Mezzo busto e pose del personaggio, sempre nel Tombstoned: ogni scatto con le sue inquadrature. */
+const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
+  const bust: View[] = [0, 40, 90, 180].map((angle) => ({ name: `busto-${angle}`, angle, distance: 1.15, height: 1.6, target: 1.42 }));
+  const full: View[] = [35, 145].map((angle) => ({ name: `${angle}`, angle, distance: 3.1, height: 1.5, target: 0.85 }));
+  const pose = (name: string, speed: number, hold: string[], wait: number, tap?: string) => ({
+    shot: { name, at: still(SUN, 0.12, 1, speed), hold, tap, wait },
+    views: full,
+  });
+  return [
+    { shot: { name: "sole", at: still(SUN, -0.8, -0.6, 0), hold: [], wait: 0.7 }, views: [...bust, ...full] },
+    { shot: { name: "ombra", at: still(SHADE, 0, -1, 0), hold: [], wait: 0.7 }, views: [...bust, ...full] },
+    pose("spinta-1", 4, ["KeyW"], 0.75),
+    pose("spinta-2", 4, ["KeyW"], 1.05),
+    pose("veloce", 7, [], 0.6),
+    pose("frenata", 7, ["KeyS"], 0.4),
+    pose("fakie", 0, ["KeyS"], 1.6),
+    pose("carica", 3, ["Space"], 0.8),
+    pose("volo", 4, [], 0.3, "Space"),
+    pose("atterraggio", 4, [], 0.72, "Space"),
+    { shot: { name: "soul", at: place(11.95, 1.25, -30, 0, -1, 6), hold: [], tap: "KeyV", wait: 0.6 }, views: full },
+    { shot: { name: "caduta-1", at: `${still(SUN, 0.12, 1, 6)} advance(20); game.skater.bail("wall");`, hold: [], wait: 0.4 }, views: full },
+    { shot: { name: "caduta-2", at: `${still(SUN, 0.12, 1, 6)} advance(20); game.skater.bail("wall");`, hold: [], wait: 1.1 }, views: full },
+  ];
+})();
+
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
@@ -83,7 +122,7 @@ const { positionals, values } = parseArgs({
   },
 });
 const [mode, out] = positionals;
-if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo)) {
+if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo) || (mode === "personaggio" && values.luogo !== "tombstoned")) {
   console.error(`Uso: npm run scatti -- <${MODES.join("|")}> <cartella> [--luogo ${Object.keys(PLACES).join("|")}] [--personaggio capsula] [--indirizzo <url>]`);
   process.exit(1);
 }
@@ -166,16 +205,44 @@ async function openGame(port: number, manualTime: boolean): Promise<Page> {
   };
 }
 
+/** Porta lo skater nella situazione dello scatto, lo descrive, esegue `capture` e lascia i tasti. */
+async function stage(page: Page, s: Shot, capture: () => Promise<void>): Promise<void> {
+  const tap = s.tap ? `${key("keydown", s.tap)} advance(4); ${key("keyup", s.tap)}` : "";
+  await page.js(`{ ${s.at} ${s.hold.map((k) => key("keydown", k)).join("")} advance(2); ${tap} advance(${Math.round(s.wait * 60)}); } true`);
+  const state = await page.js(`game.skater.state + " @ " + game.skater.feet.asArray().map((n) => n.toFixed(1)).join(" ")`);
+  await capture();
+  console.log(s.name, state);
+  await page.js(`${s.hold.map((k) => key("keyup", k)).join("")} true`);
+}
+
 async function photos(page: Page, shots: readonly Shot[]): Promise<void> {
   await page.js("advance(30); true");
   for (const s of shots) {
-    const tap = s.tap ? `${key("keydown", s.tap)} advance(4); ${key("keyup", s.tap)}` : "";
-    await page.js(`{ ${s.at} ${s.hold.map((k) => key("keydown", k)).join("")} advance(2); ${tap} advance(${Math.round(s.wait * 60)}); } true`);
-    const state = await page.js(`game.skater.state + " @ " + game.skater.feet.asArray().map((n) => n.toFixed(1)).join(" ")`);
-    await page.js(`new Promise((r) => requestAnimationFrame(() => { advance(1); requestAnimationFrame(() => r(true)); }))`);
-    await page.screenshot(path.join(out, `${s.name}.png`));
-    console.log(s.name, state);
-    await page.js(`${s.hold.map((k) => key("keyup", k)).join("")} true`);
+    await stage(page, s, async () => {
+      await page.js(`new Promise((r) => requestAnimationFrame(() => { advance(1); requestAnimationFrame(() => r(true)); }))`);
+      await page.screenshot(path.join(out, `${s.name}.png`));
+    });
+  }
+}
+
+/** Il personaggio da vicino, con una camera a parte: il tempo si ferma mentre gli si gira attorno. */
+async function portraits(page: Page): Promise<void> {
+  await page.js(`advance(30); { const follow = game.scene.activeCamera; window.portrait = new follow.constructor("ritratto", follow.position.clone(), game.scene);
+    portrait.minZ = 0.05; window.follow = follow; } true`);
+  for (const { shot, views } of PORTRAITS) {
+    await stage(page, shot, async () => {
+      for (const v of views) {
+        await page.js(`new Promise((r) => requestAnimationFrame(() => { const s = game.skater, V = s.position.constructor;
+          const engine = game.scene.getEngine(), time = engine.getDeltaTime; engine.getDeltaTime = () => 0;
+          const a = Math.atan2(s.heading.x, s.heading.z) + ${v.angle} * Math.PI / 180;
+          const body = game.scene.getTransformNodeByName("ragdoll-pelvis")?.position, at = body ? new V(body.x, body.y - 0.5, body.z) : s.feet;
+          portrait.position = at.add(new V(Math.sin(a) * ${v.distance}, ${v.height}, Math.cos(a) * ${v.distance}));
+          portrait.setTarget(at.add(new V(0, ${v.target}, 0)));
+          game.scene.activeCamera = portrait; advance(1); game.scene.activeCamera = follow; engine.getDeltaTime = time;
+          requestAnimationFrame(() => r(true)); }))`);
+        await page.screenshot(path.join(out, `${shot.name}-${v.name}.png`));
+      }
+    });
   }
 }
 
@@ -236,9 +303,10 @@ chrome.once("error", (error) => {
   process.exit(1);
 });
 try {
-  const page = await openGame(port, mode === "foto");
+  const page = await openGame(port, mode === "foto" || mode === "personaggio");
   const { shots, runs } = PLACES[values.luogo];
   if (mode === "foto") await photos(page, shots);
+  else if (mode === "personaggio") await portraits(page);
   else {
     const result = await fps(page, runs);
     console.log(result);

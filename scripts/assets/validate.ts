@@ -1,4 +1,6 @@
 import { type Document, type Mesh, Primitive } from "@gltf-transform/core";
+import { CLIPS } from "../../src/view/characterAnimation.ts";
+import { RAGDOLL_BONES } from "../../src/view/ragdollBones.ts";
 import { PREFIXES, isGrindKind, isSurface, roleOf, unknownPrefix } from "../../src/world/conventions.ts";
 import { BranchingPolylineError, buildPolylines } from "../../src/world/polylines.ts";
 
@@ -8,20 +10,26 @@ export const LOCATION_BUDGET = {
   maxFileBytes: 15 * 1024 * 1024,
 };
 
+/** Limiti di peso per un personaggio (issue #3). */
+export const CHARACTER_BUDGET = {
+  maxTriangles: 40_000,
+  maxFileBytes: 2 * 1024 * 1024,
+};
+
+/** I luoghi vogliono collisioni e partenza, i personaggi ossa e animazioni; per gli altri valgono solo le convenzioni comuni. */
+export type AssetKind = "location" | "character" | "other";
+
+const BUDGETS = { location: LOCATION_BUDGET, character: CHARACTER_BUDGET, other: null };
+
 export interface ValidationResult {
   errors: string[];
   triangles: number;
 }
 
-export interface ValidationOptions {
-  /** I luoghi devono avere almeno una collisione e un punto di partenza. */
-  isLocation: boolean;
-}
-
 const SCALE_TOLERANCE = 1e-3;
 
 /** Controlla che un documento glTF rispetti le convenzioni dell'ADR 0004. */
-export function validateDocument(doc: Document, options: ValidationOptions): ValidationResult {
+export function validateDocument(doc: Document, kind: AssetKind): ValidationResult {
   const errors: string[] = [];
   const triangles = countTriangles(doc);
   let collisions = 0;
@@ -98,15 +106,35 @@ export function validateDocument(doc: Document, options: ValidationOptions): Val
     }
   }
 
-  if (options.isLocation) {
+  if (kind === "location") {
     if (collisions === 0) errors.push(`nessuna collisione (${PREFIXES.collision}): lo skater cadrebbe nel vuoto`);
     if (spawns === 0) errors.push(`nessun punto di partenza (${PREFIXES.spawn})`);
-    if (triangles > LOCATION_BUDGET.maxTriangles) {
-      errors.push(`${triangles} triangoli: oltre il limite di ${LOCATION_BUDGET.maxTriangles}`);
-    }
   }
+  if (kind === "character") errors.push(...characterErrors(doc));
+  const budget = BUDGETS[kind];
+  if (budget && triangles > budget.maxTriangles) errors.push(`${triangles} triangoli: oltre il limite di ${budget.maxTriangles}`);
 
   return { errors, triangles };
+}
+
+/** Il peso del file finito, dopo la compressione: null se rientra nel limite. */
+export function fileSizeError(bytes: number, kind: AssetKind): string | null {
+  const budget = BUDGETS[kind];
+  if (!budget || bytes <= budget.maxFileBytes) return null;
+  const megabytes = (n: number) => +(n / 1024 / 1024).toFixed(2);
+  return `il file pesa ${megabytes(bytes)} MB: oltre il limite di ${megabytes(budget.maxFileBytes)} MB`;
+}
+
+/** Le ossa del corpo inerte e le animazioni che il gioco usa: senza, il personaggio si romperebbe giocando. */
+function characterErrors(doc: Document): string[] {
+  const errors: string[] = [];
+  const bones = new Set(doc.getRoot().listSkins().flatMap((skin) => skin.listJoints().map((joint) => joint.getName())));
+  const missingBones = RAGDOLL_BONES.filter((bone) => !bones.has(bone));
+  if (missingBones.length > 0) errors.push(`ossa mancanti nello scheletro: ${missingBones.join(", ")}`);
+  const clips = new Set(doc.getRoot().listAnimations().filter((clip) => clip.listChannels().length > 0).map((clip) => clip.getName()));
+  const missingClips = CLIPS.filter((clip) => !clips.has(clip));
+  if (missingClips.length > 0) errors.push(`animazioni mancanti o vuote: ${missingClips.join(", ")}`);
+  return errors;
 }
 
 /** Triangoli di tutte le mesh del file, collisioni comprese. */

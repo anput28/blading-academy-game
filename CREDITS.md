@@ -5,6 +5,7 @@ Ogni asset di terzi (musica, suoni, texture, font, modelli…) presente nel repo
 | File | Autore | Fonte | Licenza |
 |---|---|---|---|
 | `public/assets/characters/nico/nico.glb`: corpo, scheletro, texture della pelle (young_caucasian_male), occhi, sopracciglia (eyebrow002), ciglia (eyelashes02), capelli (short02), vestiti (male_casualsuit02, maglia ridipinta) | Comunità MakeHuman | [MakeHuman](https://static.makehumancommunity.org/) tramite l'estensione MPFB di Blender | CC0 |
+| `public/assets/characters/angelo/angelo.glb`: corpo di partenza (testa, mani), scheletro e pesi delle ossa; semplificati e ricolorati da script. Vestiti, barba, capelli, casco, polsiere e pattini sono originali | Comunità MakeHuman | [MakeHuman](https://static.makehumancommunity.org/) tramite l'estensione MPFB di Blender | CC0 |
 
 ## Dipendenze software
 

@@ -49,6 +49,8 @@ I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale
 - La persona si riconosce da sagoma, capelli, barba, vestiti e colori.
 - Ogni personaggio ha **un colore d'accento**.
 - **Angelo:** casco nero, barba corta, felpa larga marrone caldo e jeans larghi nero slavato, con le tinte delle foto di riferimento un po' più accese; polsiere e pattini neri. Niente stampa di terzi sulla felpa.
+- **Come si genera:** `build_angelo.py` crea ogni pezzo a parte, con gli strumenti comuni di `personaggio.py`, e li unisce in una sola mesh con i colori nei vertici. Barba, capelli, sopracciglia, occhi e labbra si ritagliano dalla superficie della testa.
+- **In ombra** le tinte del personaggio restano un po' più chiare (`skaterGlow` in `goldenHour.ts`), altrimenti il marrone si perderebbe sotto il ponte.
 
 ### Animazioni
 

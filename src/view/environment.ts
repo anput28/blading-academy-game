@@ -20,8 +20,6 @@ import { GOLDEN_HOUR as LOOK } from "./goldenHour";
 import { type ShadowArea, SunShadows } from "./sunShadows";
 
 export interface DressOptions {
-  /** Colori per nome del materiale; dove manca vale il colore del file 3D. */
-  colors?: Readonly<Record<string, string>>;
   /** Lo skater: luce di bordo per staccarlo dallo sfondo, e ombra ridisegnata a ogni fotogramma. */
   skater?: boolean;
 }
@@ -58,7 +56,7 @@ export class Environment {
   }
 
   /** Sostituisce i materiali caricati dal file 3D con quelli dello stile; le mesh opache fanno e ricevono ombra, se il file non dice altro. */
-  dress(meshes: readonly AbstractMesh[], { colors = {}, skater = false }: DressOptions = {}): void {
+  dress(meshes: readonly AbstractMesh[], { skater = false }: DressOptions = {}): void {
     const made = new Map<Material, StandardMaterial>();
     const casters: AbstractMesh[] = [];
     for (const mesh of meshes) {
@@ -77,8 +75,6 @@ export class Environment {
             if (material.diffuseTexture) material.diffuseTexture.hasAlpha = true;
           }
         }
-        const color = colors[source.name];
-        if (color) material.diffuseColor = Color3.FromHexString(color);
         made.set(source, material);
       }
       mesh.material = material;
@@ -207,6 +203,7 @@ vec3 lookTint = baseColor.rgb * diffuseColor;
 float lookSaturation = max(lookTint.r, max(lookTint.g, lookTint.b)) - min(lookTint.r, min(lookTint.g, lookTint.b));
 color.rgb = mix(color.rgb, max(color.rgb, lookTint), ${LOOK.glow.toFixed(2)} * smoothstep(0.28, 0.7, lookSaturation));
 color.rgb = mix(color.rgb, max(color.rgb, lookTint), ${LOOK.ledgeGlow.toFixed(2)} * (1.0 - step(0.01, distance(lookTint, ${glslColor(LOOK.ledgeTop)}))));
+${this.rim ? `color.rgb = mix(color.rgb, max(color.rgb, lookTint), ${LOOK.skaterGlow.toFixed(2)});` : ""}
 vec3 lookRay = vPositionW - vEyePosition.xyz;
 float lookDistance = length(lookRay);
 ${this.rim ? `float lookEdge = 1.0 - max(0.0, dot(normalW, -lookRay / lookDistance));

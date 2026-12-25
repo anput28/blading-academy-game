@@ -20,7 +20,6 @@ import { TuningPanel } from "../ui/tuningPanel";
 import { createCameraTuningSet } from "../view/cameraTuning";
 import { Environment } from "../view/environment";
 import { FollowCamera } from "../view/FollowCamera";
-import { PROTOTYPE_CHARACTER_COLORS } from "../view/goldenHour";
 import { LevelDebugView } from "../view/levelDebug";
 import { Avatar } from "../view/avatar";
 import { CharacterView } from "../view/CharacterView";
@@ -104,8 +103,8 @@ export class Game {
       const capsule = loop.add(new SkaterView(scene, skater));
       environment.castSkaterShadow(capsule.meshes);
     } else {
-      const avatar = await Avatar.load(scene, assetUrl("characters", "angelo-prototipo"));
-      environment.dress(avatar.root.getChildMeshes(), { colors: PROTOTYPE_CHARACTER_COLORS, skater: true });
+      const avatar = await Avatar.load(scene, assetUrl("characters", "angelo"));
+      environment.dress(avatar.root.getChildMeshes(), { skater: true });
       character = loop.add(new CharacterView(scene, skater, avatar, events));
     }
     environment.followSkater(() => character?.focus ?? skater.feet.add(skater.up.scale(BODY_CENTER)));

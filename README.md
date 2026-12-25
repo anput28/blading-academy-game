@@ -60,6 +60,18 @@ blender -b --factory-startup --python scripts/blender/build_tombstoned.py -- ass
 blender -b --factory-startup --python scripts/blender/build_test_park.py -- assets-src/locations/test-park
 ```
 
+Angelo si rigenera con (serve l'estensione gratuita MPFB di Blender, quindi senza `--factory-startup`):
+```bash
+blender -b --python scripts/blender/build_angelo.py -- assets-src/characters/angelo
+npm run assets -- angelo
+```
+Lo script scrive anche `angelo-stilizzato.blend`, con i pezzi separati. Su quel file `controlla_vestiti.py` misura quanto vestiti, braccia e pattini si attraversano in ogni animazione:
+```bash
+blender -b assets-src/characters/angelo/angelo-stilizzato.blend --python scripts/blender/controlla_vestiti.py
+```
+
+**Controllo dei personaggi:** `npm run assets` rifiuta un personaggio a cui mancano le ossa del corpo inerte o un'animazione usata dal gioco, oppure che supera 40.000 triangoli o 2 MB. Nico, di prima di questi limiti, non passa: il suo file pubblicato resta com'è e si toglie con il ticket #7.
+
 Il gioco parte sul Tombstoned Skatepark ([ADR 0008](docs/adr/0008-scena-tombstoned.md)); lo skatepark di prova si apre aggiungendo `?luogo=test-park` all'indirizzo. `?personaggio=capsula` mette la capsula di prova al posto del personaggio.
 
 ### Graffiti del Tombstoned
@@ -76,6 +88,7 @@ Con `npm run dev` acceso in un altro terminale:
 
 ```bash
 npm run scatti -- foto <cartella>         # le inquadrature fisse del gioco, sempre uguali a ogni esecuzione
+npm run scatti -- personaggio <cartella>  # il personaggio da vicino: mezzo busto e pose, al sole e in ombra
 npm run scatti -- fps <cartella>          # fps in 1920×1080 a 60 Hz: è la misura da riportare nei ticket
 npm run scatti -- fps-libero <cartella>   # senza limite di fotogrammi: quanto margine resta
 ```
@@ -93,7 +106,7 @@ assets-src/     materiale sorgente degli asset, solo in locale (non versionato)
 public/assets/  asset finali caricati dal gioco (GLB, texture, audio)
 content/        dati dei contenuti (JSON): parametri (tuning/), trick (tricks/), superfici (surfaces/); in futuro personaggi, pattini
 scripts/
-  blender/      esportazione da Blender e costruzione dei luoghi (Tombstoned, park di prova)
+  blender/      esportazione da Blender, costruzione dei luoghi (Tombstoned, park di prova) e di Angelo
   mocap/        dai dati di FreeMoCap alle animazioni (ADR 0013), quando arriva la prima
   assets/       controllo e ottimizzazione dei GLB, colori e immagini del Tombstoned
 src/

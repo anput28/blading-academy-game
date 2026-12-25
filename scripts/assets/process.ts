@@ -8,14 +8,14 @@
  * Uso: npm run assets                 tutti gli asset
  *      npm run assets -- tombstoned   solo quelli indicati
  */
-import { readdir, mkdir, stat } from "node:fs/promises";
+import { readdir, mkdir, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { dedup, meshopt, prune, textureCompress } from "@gltf-transform/functions";
 import { MeshoptEncoder } from "meshoptimizer";
 import sharp from "sharp";
 import { createIO } from "./io.ts";
-import { externalImages, LOCATION_BUDGET, validateDocument } from "./validate.ts";
+import { type AssetKind, externalImages, fileSizeError, validateDocument } from "./validate.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SOURCE_DIR = path.join(ROOT, "assets-src");
@@ -38,6 +38,8 @@ function outputPathFor(source: string): string {
   return path.join(OUTPUT_DIR, ...relative);
 }
 
+const KINDS: Record<string, AssetKind> = { locations: "location", characters: "character" };
+
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
 async function main(): Promise<void> {
@@ -52,10 +54,10 @@ async function main(): Promise<void> {
   let failed = 0;
   for (const source of sources) {
     const label = path.relative(ROOT, source);
-    const isLocation = path.relative(SOURCE_DIR, source).split(path.sep)[0] === "locations";
+    const kind = KINDS[path.relative(SOURCE_DIR, source).split(path.sep)[0]] ?? "other";
     const doc = await io.read(source);
 
-    const { errors, triangles } = validateDocument(doc, { isLocation });
+    const { errors, triangles } = validateDocument(doc, kind);
     const output = outputPathFor(source);
     const images = externalImages(doc);
     for (const image of images) {
@@ -80,17 +82,17 @@ async function main(): Promise<void> {
       textureCompress({ encoder: sharp, targetFormat: "webp" }),
     );
 
-    await mkdir(path.dirname(output), { recursive: true });
-    await io.write(output, doc);
-
-    const before = (await stat(source)).size;
-    const after = (await stat(output)).size;
-    const overBudget = isLocation && after > LOCATION_BUDGET.maxFileBytes;
-    console.log(`${overBudget ? "!" : "✓"} ${label} → ${path.relative(ROOT, output)}  ${kb(before)} → ${kb(after)}, ${triangles} triangoli`);
-    if (overBudget) {
+    // un file troppo pesante non si scrive: nel gioco resta quello di prima
+    const result = await io.writeBinary(doc);
+    const tooBig = fileSizeError(result.byteLength, kind);
+    if (tooBig) {
       failed++;
-      console.error(`    - il file supera il limite di ${kb(LOCATION_BUDGET.maxFileBytes)}`);
+      console.error(`✗ ${label}\n    - ${tooBig}`);
+      continue;
     }
+    await mkdir(path.dirname(output), { recursive: true });
+    await writeFile(output, result);
+    console.log(`✓ ${label} → ${path.relative(ROOT, output)}  ${kb((await stat(source)).size)} → ${kb(result.byteLength)}, ${triangles} triangoli`);
   }
 
   if (failed > 0) {

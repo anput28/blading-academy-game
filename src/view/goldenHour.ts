@@ -23,6 +23,8 @@ export const GOLDEN_HOUR = {
   fog: { density: 0.0085, start: 10, max: 0.86 },
   /** Luce di bordo, solo sul personaggio. */
   rim: { color: "#FFC67A", strength: 0.55 },
+  /** Quanto le tinte del personaggio restano chiare in ombra (0..1): la felpa marrone si perderebbe sotto il ponte. */
+  skaterGlow: 0.3,
   vignette: 0.28,
   /** Quanto le tinte vivaci restano accese anche in ombra (0..1). */
   glow: 0.55,
@@ -30,9 +32,3 @@ export const GOLDEN_HOUR = {
   ledgeTop: "#FFF0D2",
   ledgeGlow: 0.5,
 } as const;
-
-/** Colori dell'Angelo del prototipo, per nome del materiale. Il modello definitivo avrà i suoi nel file. */
-export const PROTOTYPE_CHARACTER_COLORS: Readonly<Record<string, string>> = {
-  pelle: "#D09A74", felpa: "#12A5A0", jeans: "#2C2838", nero: "#201C28", barba: "#35231F",
-  occhi: "#17100F", bocca: "#9A5A4B", ruote: "#FFF0D2", telaio: "#4A4358",
-};

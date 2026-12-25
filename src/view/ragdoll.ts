@@ -6,11 +6,12 @@ import { PhysicsShapeCapsule } from "@babylonjs/core/Physics/v2/physicsShape";
 import { Physics6DoFConstraint, type Physics6DoFLimit } from "@babylonjs/core/Physics/v2/physicsConstraint";
 import { PhysicsConstraintAxis, PhysicsMotionType } from "@babylonjs/core/Physics/v2/IPhysicsEnginePlugin";
 import { RAGDOLL_COLLISION_GROUP } from "../core/config";
+import type { RagdollBone } from "./ragdollBones";
 
 /** Un pezzo rigido del corpo: capsula fra due punti (nomi di ossa), con l'osso che muove. */
 interface PartSpec {
   name: string;
-  bone: string;
+  bone: RagdollBone;
   from: (p: Points) => Vector3;
   to: (p: Points) => Vector3;
   radius: number;
@@ -28,11 +29,11 @@ interface JointSpec {
   twist?: number;
 }
 
-type Points = (bone: string) => Vector3;
+type Points = (bone: RagdollBone) => Vector3;
 
 const UP = new Vector3(0, 1, 0);
 
-function along(p: Points, a: string, b: string, extra: number): Vector3 {
+function along(p: Points, a: RagdollBone, b: RagdollBone, extra: number): Vector3 {
   const pa = p(a);
   const pb = p(b);
   return pb.add(pb.subtract(pa).normalize().scale(extra));
@@ -226,7 +227,7 @@ export class Ragdoll {
     this.constraints.push(constraint);
   }
 
-  private bone(name: string): TransformNode {
+  private bone(name: RagdollBone): TransformNode {
     const bone = this.bones.get(name);
     if (!bone) throw new Error(`Ragdoll: osso mancante "${name}"`);
     return bone;
