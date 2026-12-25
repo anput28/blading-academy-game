@@ -84,6 +84,7 @@ class StylePlugin extends MaterialPluginBase {
 vec3 stileTint = baseColor.rgb * diffuseColor;
 float stileSat = max(stileTint.r, max(stileTint.g, stileTint.b)) - min(stileTint.r, min(stileTint.g, stileTint.b));
 color.rgb = mix(color.rgb, max(color.rgb, stileTint), ${this.v.glow.toFixed(2)} * smoothstep(0.28, 0.7, stileSat));
+${this.v.ledgeGlow ? `color.rgb = mix(color.rgb, max(color.rgb, stileTint), ${this.v.ledgeGlow.toFixed(2)} * (1.0 - step(0.01, distance(stileTint, ${glsl(this.v.ledgeTop)}))));` : ""}
 vec3 stileRay = vPositionW - vEyePosition.xyz;
 float stileDist = length(stileRay);
 ${this.rim ? `float stileEdge = 1.0 - max(0.0, dot(normalW, -stileRay / stileDist));

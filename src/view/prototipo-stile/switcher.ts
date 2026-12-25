@@ -3,13 +3,13 @@ import { type Variant, VARIANTS } from "./variants";
 
 /** PROTOTIPO: variante dall'indirizzo; `?variant=0` = il gioco com'è oggi. */
 export function currentVariant(): Variant | null {
-  const key = new URLSearchParams(window.location.search).get("variant") ?? "A";
+  const key = new URLSearchParams(window.location.search).get("variant") ?? "D";
   return key === "0" ? null : (VARIANTS.find((v) => v.key === key.toUpperCase()) ?? VARIANTS[0]);
 }
 
 /**
  * Barra in basso per passare da una variante all'altra. Le frecce della tastiera guidano lo skater,
- * quindi qui si usano i tasti 1, 2, 3 (e 0 per il gioco com'è oggi).
+ * quindi qui si usano i tasti 1, 2, 3, 4 (e 0 per il gioco com'è oggi).
  */
 export function mountSwitcher(engine: Engine, current: Variant | null): void {
   if (!import.meta.env.DEV) return;
@@ -40,7 +40,7 @@ export function mountSwitcher(engine: Engine, current: Variant | null): void {
   document.body.append(bar);
   window.addEventListener("keydown", (e) => {
     if (e.target instanceof HTMLInputElement || e.repeat) return;
-    const n = ["Digit0", "Digit1", "Digit2", "Digit3"].indexOf(e.code);
+    const n = ["Digit0", "Digit1", "Digit2", "Digit3", "Digit4"].indexOf(e.code);
     if (n >= 0) go(n === 0 ? "0" : keys[n - 1]);
   });
 }

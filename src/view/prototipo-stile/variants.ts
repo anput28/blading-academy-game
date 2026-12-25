@@ -37,11 +37,13 @@ export interface Variant {
   vignette: number;
   /** Quanto i colori vivaci restano accesi anche in ombra (0..1). */
   glow: number;
+  /** Quanto il piano dei ledge resta chiaro in ombra (0..1): si devono leggere in velocità. */
+  ledgeGlow?: number;
 }
 
 const CARS = (a: string, b: string, c: string) => ({ car_white: a, car_grey: b, car_dark: c, car_blue: b, car_red: a });
 
-export const VARIANTS: readonly Variant[] = [
+const BASE: readonly Variant[] = [
   {
     key: "A",
     name: "Ora d'oro — il colore è nella luce",
@@ -127,3 +129,14 @@ export const VARIANTS: readonly Variant[] = [
     glow: 0.6,
   },
 ];
+
+/** Scelta di Angelo: la luce di A con i graffiti di B (provvisori, per la demo). */
+const CHOSEN: Variant = {
+  ...BASE[0],
+  key: "D",
+  name: "Scelta — luce di A, graffiti di B",
+  murals: BASE[1].murals,
+  ledgeGlow: 0.5,
+};
+
+export const VARIANTS: readonly Variant[] = [...BASE, CHOSEN];
