@@ -25,6 +25,19 @@ Il riferimento è **Inside** di Playdead, **più colorato**. Se ne prende lo sti
 - **Leggibilità:** più luminoso di Inside. Rampe e rail si devono leggere bene anche in velocità.
 - **Animazioni** fluide.
 
+**Variante scelta (Angelo, 2026-12-25): "Ora d'oro".** Tra le tre provate nel gioco è la più luminosa e allegra. Le altre due erano "Foschia" (petrolio, sagome) e "Murales" (una tinta per ogni rampa).
+
+![La variante scelta, dalla camera di gioco](../prototipi/stile-scelto.jpg)
+
+- **Luce:** sole dorato e basso dal lato città, ombre viola, foschia pesca leggera.
+- **Superfici:** cemento color sabbia; coping arancio acceso.
+- **Ledge:** il piano resta chiaro anche in ombra, altrimenti si confonde col suolo.
+- **Colore d'accento di Angelo:** turchese.
+- **Graffiti:** quelli di "Foschia", poche sagome grandi con accenti rossi e gialli. Sono provvisori: vanno bene per la demo e si cambieranno in seguito.
+- **Prestazioni:** 60 fps in 1920×1080 su Intel UHD Graphics, senza fotogrammi persi.
+
+Il codice delle prove, con i valori esatti di colori e luce, è nel branch `prototype/stile` (`src/view/prototipo-stile/`, variante D). È da riscrivere, non da copiare.
+
 ### Personaggi
 
 - Nascono da un **corpo comune** (MakeHuman, CC0) semplificato, con lo scheletro di Nico. Capelli, barba, vestiti, casco e protezioni sono pezzi intercambiabili.
