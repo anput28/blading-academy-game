@@ -32,7 +32,7 @@ Il riferimento è **Inside** di Playdead, **più colorato**. Se ne prende lo sti
 - **Luce:** sole dorato e basso dal lato città, ombre viola, foschia pesca leggera.
 - **Superfici:** cemento color sabbia; coping arancio acceso.
 - **Ledge:** il piano resta chiaro anche in ombra, altrimenti si confonde col suolo.
-- **Colore d'accento di Angelo:** turchese.
+- **Colore d'accento di Angelo:** il marrone caldo della sua felpa (Angelo, 2026-12-25). Sostituisce il turchese che si vede nell'immagine.
 - **Graffiti:** quelli di "Foschia", poche sagome grandi con accenti rossi e gialli. Sono provvisori: vanno bene per la demo e si cambieranno in seguito.
 - **Prestazioni:** 60 fps in 1920×1080 su Intel UHD Graphics, senza fotogrammi persi.
 
@@ -45,12 +45,14 @@ Il codice delle prove, con i valori esatti di colori e luce, è in `src/view/pro
 - **Viso:** occhi e bocca minimali; barba e capelli come forme piene. Nessuna espressione.
 - La persona si riconosce da sagoma, capelli, barba, vestiti e colori.
 - Ogni personaggio ha **un colore d'accento**.
-- **Angelo:** casco nero, barba corta, felpa larga in un colore vivo, jeans neri larghi, polsiere e pattini neri. Niente stampa di terzi sulla felpa.
+- **Angelo:** casco nero, barba corta, felpa larga marrone caldo e jeans larghi nero slavato, con le tinte delle foto di riferimento un po' più accese; polsiere e pattini neri. Niente stampa di terzi sulla felpa.
 
 ### Animazioni
 
 - Il catalogo resta quello dell'ADR 0012. Si parte dalle animazioni di Nico e si rifiniscono.
 - Sono ammesse anche animazioni già pronte, se gratuite e ridistribuibili in un repo pubblico.
+- **In fakie** il busto è girato: le spalle formano un angolo di 50-60 gradi con i fianchi.
+- **Cadute** (Angelo, 2026-12-25): il corpo diventa inerte solo negli urti contro un ostacolo. Per trick e atterraggi sbagliati c'è una caduta animata.
 - **I grind sono fedeli** a Book of Grinds: posizione dei piedi, punto di contatto, orientamento del corpo e sguardo. Braccia e stile personale sono liberi. Per ogni grind Angelo approva un foglio con la posa da più lati. Le immagini del sito (CC BY-NC-SA) sono solo un riferimento e non entrano nel repo.
 
 ### Park
