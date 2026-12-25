@@ -1,0 +1,77 @@
+# ADR 0015 — Stile semplice e colorato, personaggi generati da script
+
+- **Stato:** Accettato (2026-12-25)
+- **Data:** 2026-12-25
+- **Decisore:** Angelo (Project Manager / Design Architect)
+- **Vale per:** il branch `sviluppo-alternativo`, una versione del gioco a sé. Su `main` restano validi gli ADR 0013 e 0014.
+- **Sostituisce, in questo branch:** gli ADR 0013 e 0014.
+
+## Contesto
+
+Su `main` i personaggi sono realistici: servono scansioni, riprese video e FreeMoCap, cioè strumenti complessi e molto lavoro manuale. Questo branch vuole arrivare a una demo completa senza quella complessità.
+
+Modellare il realismo con il codice si era fermato su pieghe, viso e capelli. Uno stile semplice toglie proprio quelle difficoltà. Il personaggio di prova Nico, già generato da script, dà uno scheletro e una prima stesura del catalogo delle animazioni.
+
+## Decisione
+
+### Stile
+
+Il riferimento è **Inside** di Playdead, **più colorato**. Se ne prende lo stile, non la vista laterale: la camera resta in terza persona.
+
+- **Forme** semplici e pulite, tinte unite, niente texture fotografiche, niente contorni.
+- **Luce:** tardo pomeriggio, sole basso che entra di taglio sotto il ponte, ombre lunghe.
+- **Foschia** colorata leggera, che stacca i piani lontani.
+- **Colore:** una tinta dominante per zona e pochi accenti vivaci su personaggio, graffiti e coping.
+- **Leggibilità:** più luminoso di Inside. Rampe e rail si devono leggere bene anche in velocità.
+- **Animazioni** fluide.
+
+### Personaggi
+
+- Nascono da un **corpo comune** (MakeHuman, CC0) semplificato, con lo scheletro di Nico. Capelli, barba, vestiti, casco e protezioni sono pezzi intercambiabili.
+- Corpo snello e credibile, testa un po' grande, vestiti dalla sagoma ampia e quasi senza pieghe.
+- **Viso:** occhi e bocca minimali; barba e capelli come forme piene. Nessuna espressione.
+- La persona si riconosce da sagoma, capelli, barba, vestiti e colori.
+- Ogni personaggio ha **un colore d'accento**.
+- **Angelo:** casco nero, barba corta, felpa larga in un colore vivo, jeans neri larghi, polsiere e pattini neri. Niente stampa di terzi sulla felpa.
+
+### Animazioni
+
+- Il catalogo resta quello dell'ADR 0012. Si parte dalle animazioni di Nico e si rifiniscono.
+- Sono ammesse anche animazioni già pronte, se gratuite e ridistribuibili in un repo pubblico.
+- **I grind sono fedeli** a Book of Grinds: posizione dei piedi, punto di contatto, orientamento del corpo e sguardo. Braccia e stile personale sono liberi. Per ogni grind Angelo approva un foglio con la posa da più lati. Le immagini del sito (CC BY-NC-SA) sono solo un riferimento e non entrano nel repo.
+
+### Park
+
+Il Tombstoned tiene forme e misure attuali, su cui è tarata la pattinata. Si rifanno colori, luce, foschia e contorno, con graffiti originali a grandi macchie di colore.
+
+### Contenuto della demo
+
+- Angelo, un paio di pattini, il Tombstoned; suoni, HUD e menu essenziali.
+- **Grind:** Soul, Makio, Mizou, Acid, Frontside/Backside, Royale, Unity, Torque.
+- **In aria:** spin 180, 360 e 540 con il nome a schermo; grab Mute, Safety, Method e Japan.
+- **Fuori dalla demo:** flip e cambio di grind sullo stesso rail.
+
+### Metodo
+
+- **Nessun lavoro manuale per Angelo**, che approva soltanto. Gli strumenti li sceglie Claude, solo gratuiti.
+- Blender solo da script in background, mai tramite il server MCP.
+
+### Ordine di lavoro
+
+1. Tre varianti di colore e luce nel gioco, con un primo Angelo semplificato: Angelo ne sceglie una.
+2. Personaggio e park nello stile scelto.
+3. Animazioni della prova: fermo, spinta, salto, atterraggio, Soul.
+4. Gli altri grind, poi spin e grab, poi il resto del catalogo.
+5. Suoni, HUD e menu.
+
+### Criterio di "fatto"
+
+Personaggio e park approvati dalla camera di gioco, fogli dei grind approvati, 60 fps su un portatile di fascia media con grafica integrata.
+
+## Conseguenze
+
+- Un nuovo compagno costa poco: proporzioni, pezzi del corredo e colore, senza scansione.
+- La somiglianza è meno precisa che su `main`: i lineamenti non sono quelli della persona.
+- Lo stile dipende da luce, ombre e foschia, che pesano sulle prestazioni: si misurano già nelle tre varianti.
+- I grind groove chiedono regole nuove per riconoscere il lato (frontside o backside). Andranno descritte prima di farle, come nell'ADR 0007.
+- Per ora il branch gira solo in locale: GitHub Pages pubblica `main`.

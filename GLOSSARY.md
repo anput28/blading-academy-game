@@ -5,18 +5,24 @@ Gioco di aggressive inline skating nel browser, con personaggi ispirati a person
 ## Personaggi
 
 **Somiglianza riconoscibile**:
-Il livello di fedeltà di un personaggio alle foto: chi conosce la persona la riconosce da sagoma, colori, vestiti e viso a media distanza; i dettagli minori sono liberi.
+Il livello di fedeltà di un personaggio alle foto: chi conosce la persona la riconosce da sagoma, capelli, barba, vestiti e colori; i lineamenti del viso sono liberi.
 _Avoid_: replica, copia fedele
 
 **Inquadrature di riferimento**:
 Le due viste su cui si giudica un personaggio: la camera di gioco (5 m dietro, 2 m sopra) e un mezzo busto per menu o scelta del personaggio. Il primo piano del viso non è un obiettivo.
 
-**Fotorealistico**:
-Lo stile visivo dei personaggi: forma e colori presi dalla scansione della persona, texture fotografiche.
-_Avoid_: realistico-stilizzato, cartoon
+**Stilizzato**:
+Lo stile visivo del gioco, personaggi e luoghi: proporzioni credibili, forme semplici, tinte unite, atmosfera data da luce e foschia.
+_Avoid_: fotorealistico, low-poly, cartoon
+
+**Corpo comune**:
+Il corpo di base da cui nasce ogni personaggio; cambiano le proporzioni e il corredo.
+
+**Accento**:
+Il colore vivo che distingue un personaggio e lo fa trovare subito sullo schermo; ogni personaggio ha il suo.
 
 **Corredo**:
-Tutto ciò che il personaggio indossa durante la scansione (vestiti, casco, protezioni): solo questo entra nel modello, niente di più.
+L'insieme dei pezzi intercambiabili che il personaggio indossa sul corpo comune: vestiti, casco e protezioni.
 
 **Pattino**:
 Un modello di pattino a sé, modellato singolarmente e montabile su qualsiasi personaggio; non fa parte del corredo.
