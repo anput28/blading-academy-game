@@ -56,7 +56,8 @@ const LETTERS: Readonly<Record<string, { width: number; stroke: string; shine: [
   A: { width: 0.8, stroke: "M-.29.33L0-.33L.29.33M-.2.21H.2", shine: [-0.05, -0.33] },
   R: { width: 0.8, stroke: "M-.22.33V-.33H.04A.18.18 0 0 1 .04.03H-.22M.02.03L.23.33", shine: [-0.24, -0.35] },
   I: { width: 0.5, stroke: "M0-.33V.33", shine: [-0.03, -0.35] },
-  2: { width: 0.76, stroke: "M-.21-.17A.21.17 0 0 1 .21-.16C.21.03-.19.13-.23.33H.24", shine: [-0.12, -0.31] },
+  S: { width: 0.76, stroke: "M.2-.23C.12-.37-.21-.38-.21-.17C-.21.03.22-.04.22.17C.22.38-.14.38-.23.21", shine: [-0.12, -0.32] },
+  K: { width: 0.8, stroke: "M-.22-.33V.33M.22-.33L-.18.05M-.03-.08L.25.33", shine: [-0.24, -0.35] },
   8: { width: 0.8, stroke: "M0-.34A.17.16 0 0 1 0-.02A.17.16 0 0 1 0-.34ZM0-.02A.22.18 0 0 1 0 .34A.22.18 0 0 1 0-.02Z", shine: [-0.12, -0.31] },
 };
 
@@ -88,7 +89,7 @@ function drawing(name: RegionName, index: number, w: number, h: number): string 
     wide ? blob(r, w * 0.8, h * 0.65, h * 0.55, PETROL, 0.8) : "",
     blob(r, w * 0.27, h * 0.5, h * 0.24, index % 2 ? YELLOW : RED, 1),
     name === "spalla" ? bubble(r, "BARI", w * 0.55, h * 0.5, h * 0.52, MINT, PETROL) : "",
-    name === "parete" ? bubble(r, "28", w * 0.52, h * 0.47, h * 0.68, YELLOW, PETROL) : "",
+    name === "parete" ? bubble(r, "SK8", w * 0.52, h * 0.47, h * 0.68, YELLOW, PETROL) : "",
   ].join("");
 }
 
