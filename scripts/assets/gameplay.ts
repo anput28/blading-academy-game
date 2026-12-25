@@ -1,6 +1,4 @@
-import { type Document, type Node, NodeIO, type Primitive } from "@gltf-transform/core";
-import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import type { Document, Node, Primitive } from "@gltf-transform/core";
 import { roleOf } from "../../src/world/conventions.ts";
 import { buildPolylines } from "../../src/world/polylines.ts";
 
@@ -31,14 +29,6 @@ export interface Gameplay {
   colliders: GameplayCollider[];
   grindLines: GameplayLine[];
   spawns: { name: string; position: Point; forward: Point }[];
-}
-
-/** Lettura e scrittura dei GLB della pipeline, compressione meshopt compresa. */
-export async function createIO(): Promise<NodeIO> {
-  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
-  return new NodeIO()
-    .registerExtensions(ALL_EXTENSIONS)
-    .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
 }
 
 export function readGameplay(doc: Document): Gameplay {

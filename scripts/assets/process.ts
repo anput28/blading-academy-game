@@ -14,7 +14,7 @@ import path from "node:path";
 import { dedup, meshopt, prune, textureCompress } from "@gltf-transform/functions";
 import { MeshoptEncoder } from "meshoptimizer";
 import sharp from "sharp";
-import { createIO } from "./gameplay.ts";
+import { createIO } from "./io.ts";
 import { externalImages, LOCATION_BUDGET, validateDocument } from "./validate.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");

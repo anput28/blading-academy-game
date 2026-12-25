@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { Document } from "@gltf-transform/core";
 import { GOLDEN_HOUR } from "../../src/view/goldenHour.ts";
 import { roleOf } from "../../src/world/conventions.ts";
-import { createIO, type Gameplay, type GameplayCollider, type Point, readGameplay } from "./gameplay.ts";
+import { type Gameplay, type GameplayCollider, type Point, readGameplay } from "./gameplay.ts";
+import { createIO } from "./io.ts";
 import { countTriangles, externalImages, LOCATION_BUDGET } from "./validate.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
