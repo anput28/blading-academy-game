@@ -4,7 +4,7 @@
 - **Data:** 2026-12-06
 - **Decisore:** Angelo (Project Manager / Design Architect)
 
-> **Sul branch `alternative-dev`** la grafica definitiva segue l'[ADR 0015](0015-stile-e-personaggi-stilizzati.md) (2026-12-25): tinte unite nei vertici, mesh unite per gruppo e non per materiale, graffiti e rete della recinzione in immagini a parte. File pubblicato: circa 64.000 triangoli, 611 KB, 6 mesh grafiche. Le ringhiere restano a soli montanti e corrimano, senza maglia. Forme, misure e collisioni di questo ADR restano valide.
+> **Sul branch `alternative-dev`** la grafica definitiva segue l'[ADR 0015](0015-stile-e-personaggi-stilizzati.md) (2026-12-25): tinte unite nei vertici, mesh unite per gruppo e non per materiale, graffiti e rete della recinzione in immagini a parte. File pubblicato: circa 69.000 triangoli, 650 KB, 6 mesh grafiche. Le **ringhiere delle rampe** non sono a maglia: hanno le bacchette verticali, come quelle dei balconi (Angelo, 2026-12-25), modellate nello script. Forme, misure e collisioni di questo ADR restano valide.
 
 ## Contesto
 

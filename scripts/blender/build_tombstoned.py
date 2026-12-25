@@ -134,6 +134,8 @@ BEHIND = {"bricks": 4.0, "gravel": 2.0}
 ABUTMENT_Y = (SLAB["length"] + BEHIND["bricks"] + BEHIND["gravel"], SLAB["length"] + BEHIND["bricks"] + BEHIND["gravel"] + 8.0)
 BRIDGE = {"width": 26.0, "underside": 8.0, "girder_x": 6.5, "girder_depth": 1.8, "y": (-260.0, ABUTMENT_Y[0])}
 PIER_RADIUS = 0.9
+# Ringhiere delle rampe, come quelle dei balconi: corrimano, traverso in basso e bacchette verticali (solo grafica).
+RAILING = {"bar": 0.022, "spacing": 0.13, "bottom": 0.1}
 PIER_ROWS = [-2.0 - 35.0 * k for k in range(8)]  # la prima fila poco davanti alla recinzione d'ingresso
 
 ROAD = {"gravel": 3.0, "width": 7.0, "sidewalk": 2.0}  # dal bordo della platea verso l'esterno
@@ -421,12 +423,25 @@ class Park:
         self.railing("back_rail_high", [(right - 3 * width, d1 - 0.1, w["high"]), (rightmost - 0.1, d1 - 0.1, w["high"]), (rightmost - 0.1, right_lip, w["high"])])
 
     def railing(self, name, pts, height=1.0):
-        """Ringhiera lungo una spezzata di tratti paralleli agli assi (anche ad angolo), alla quota z dei punti."""
+        """Ringhiera a bacchette lungo una spezzata di tratti paralleli agli assi (anche ad angolo), alla quota z dei punti."""
+        rl = RAILING
         post = 0
         for j, ((x0, y0, z), (x1, y1, _)) in enumerate(zip(pts, pts[1:])):
             lo, hi = (min(x0, x1), min(y0, y1)), (max(x0, x1), max(y0, y1))
             box_between(f"{name}_top_{j}", (lo[0] - 0.03, lo[1] - 0.03, z + height - 0.05), (hi[0] + 0.03, hi[1] + 0.03, z + height), self.visual, self.mats["metal"])
-            n = max(2, int(math.hypot(x1 - x0, y1 - y0) / 1.5) + 1)
+            low = z + rl["bottom"]
+            box_between(f"{name}_bottom_{j}", (lo[0] - 0.015, lo[1] - 0.015, low - 0.03), (hi[0] + 0.015, hi[1] + 0.015, low), self.visual, self.mats["metal"])
+            length = math.hypot(x1 - x0, y1 - y0)
+            n = max(2, int(length / 1.5) + 1)
+            # bacchette a passo uguale tra un montante e l'altro
+            per_gap = max(1, round(length / (n - 1) / rl["spacing"]))
+            bars = per_gap * (n - 1)
+            for i in range(1, bars):
+                if i % per_gap == 0:
+                    continue  # qui c'è il montante
+                t = i / bars
+                top = z + height - 0.05
+                box(f"{name}_bar_{j}_{i}", (rl["bar"], rl["bar"], top - low), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, (low + top) / 2), self.visual, self.mats["metal"])
             for i in range(0 if j == 0 else 1, n):  # il montante d'angolo è già quello del tratto prima
                 t = i / (n - 1)
                 box(f"{name}_post_{post}", (0.05, 0.05, height), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z + height / 2), self.visual, self.mats["metal"])
