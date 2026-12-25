@@ -14,7 +14,7 @@ I luoghi vengono modellati in Blender e caricati nel gioco come file GLB (ADR 00
 
 | Prefisso | Cos'è | Proprietà personalizzate | Nel gioco |
 |---|---|---|---|
-| *(nessuno)* | Geometria visibile | — | Solo grafica, nessuna collisione |
+| *(nessuno)* | Geometria visibile | `shadows` (facoltativa): `receive` \| `none` | Solo grafica, nessuna collisione. Di base fa e riceve ombra; con `receive` la riceve soltanto, con `none` resta fuori dalle ombre |
 | `COL_` | Mesh di collisione semplificata | `surface`: `concrete` \| `metal` \| `wood` | Invisibile, corpo fisico statico |
 | `GRIND_` | Polilinea di grind: **solo vertici e spigoli, nessuna faccia** | `surface` (obbligatoria): `metal` \| `concrete` \| `wood`; `kind` (facoltativa): `rail` \| `ledge` \| `coping` | Invisibile, superficie grindabile |
 | `SPAWN_` | Empty | — | Posizione e orientamento di partenza dello skater |

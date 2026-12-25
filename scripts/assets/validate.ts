@@ -91,6 +91,9 @@ export function validateDocument(doc: Document, options: ValidationOptions): Val
         break;
 
       case "visual":
+        if (extras.shadows !== undefined && extras.shadows !== "receive" && extras.shadows !== "none") {
+          errors.push(`${where}: shadows "${String(extras.shadows)}" non valido (receive o none)`);
+        }
         break;
     }
   }

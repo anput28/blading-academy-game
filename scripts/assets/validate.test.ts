@@ -55,6 +55,13 @@ describe("validateDocument", () => {
     expect(text).toMatch(/"GRIND_fork": la linea si biforca/);
   });
 
+  it("segnala un valore di shadows non valido sulla grafica", () => {
+    const doc = validLocation();
+    addMeshNode(doc, "skyline", Primitive.Mode.TRIANGLES, [0, 1, 2], { shadows: "none" });
+    addMeshNode(doc, "road", Primitive.Mode.TRIANGLES, [0, 1, 2], { shadows: "off" });
+    expect(validateDocument(doc, { isLocation: true }).errors).toEqual(['"road": shadows "off" non valido (receive o none)']);
+  });
+
   it("segnala prefissi sconosciuti e scala non applicata", () => {
     const doc = validLocation();
     addMeshNode(doc, "GRND_typo", Primitive.Mode.LINES, [0, 1]);

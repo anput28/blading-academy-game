@@ -837,6 +837,10 @@ def pier(name, pos, top, col, mats):
 # Gruppi in cui si unisce la grafica: poche mesh, quindi poche draw call.
 FAR = {"tomb", "building_white", "building_pink", "building_beige"}
 GROUND = {"asphalt", "gravel", "bricks", "sidewalk", "dirt", "court"}
+# L'esportatore ordina gli oggetti per nome e il gioco li disegna in quell'ordine: il numero nel nome mette
+# prima le cose vicine, così la scheda grafica salta i pixel lontani che restano coperti.
+DRAW_ORDER = ("park", "graffiti", "structure", "ground", "far", "fence")
+SHADOWS = {"ground": "receive", "far": "none"}  # le altre mesh proiettano e ricevono ombra (ADR 0004)
 SMOOTH_ANGLE = 10.0  # sotto questo angolo due facce del park sono la stessa curva (il funbox ha spigoli da 14°)
 
 
@@ -871,7 +875,7 @@ def graffiti_uv(region, u, v):
 
 def finish(visual, context) -> None:
     """Sostituisce gli oggetti di park e contesto con le mesh finite (in `visual`): tinte unite, graffiti, rete."""
-    batches = {name: Batch() for name in ("park", "structure", "ground", "far", "fence", "graffiti")}
+    batches = {name: Batch() for name in DRAW_ORDER}
     park_objects, context_objects = list(visual.objects), list(context.objects)
     park = list(corners_of(park_objects))
     smooth(park, SMOOTH_ANGLE)
@@ -901,8 +905,10 @@ def finish(visual, context) -> None:
     }
     for obj in park_objects + context_objects:
         bpy.data.objects.remove(obj)
-    for name, batch in batches.items():
-        batch.build(f"tombstoned_{name}", mats.get(name, flat), visual)
+    for i, (name, batch) in enumerate(batches.items(), start=1):
+        obj = batch.build(f"tombstoned_{i}_{name}", mats.get(name, flat), visual)
+        if name in SHADOWS:
+            obj["shadows"] = SHADOWS[name]
 
 
 # --- Main ----------------------------------------------------------------------------

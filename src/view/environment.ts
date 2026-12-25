@@ -60,9 +60,10 @@ export class Environment {
     return material;
   }
 
-  /** Sostituisce i materiali caricati dal file 3D con quelli dello stile; le mesh opache fanno e ricevono ombra. */
+  /** Sostituisce i materiali caricati dal file 3D con quelli dello stile; le mesh opache fanno e ricevono ombra, se il file non dice altro. */
   dress(meshes: readonly AbstractMesh[], { colors = {}, rim = false }: DressOptions = {}): void {
     const made = new Map<Material, StandardMaterial>();
+    const casters: AbstractMesh[] = [];
     for (const mesh of meshes) {
       const source = mesh.material;
       if (!source) continue;
@@ -84,9 +85,12 @@ export class Environment {
         made.set(source, material);
       }
       mesh.material = material;
-      mesh.receiveShadows = material.alpha === 1; // le reti trasparenti no: in ombra si noterebbero troppo
+      // `shadows` è una proprietà del file (ADR 0004): "receive" = non proietta, "none" = fuori dalle ombre
+      const shadows: unknown = mesh.metadata?.gltf?.extras?.shadows;
+      mesh.receiveShadows = shadows !== "none" && material.alpha === 1; // le reti trasparenti no: in ombra si noterebbero troppo
+      if (shadows !== "none" && shadows !== "receive") casters.push(mesh);
     }
-    this.castShadows(meshes);
+    this.castShadows(casters);
   }
 
   castShadows(meshes: readonly AbstractMesh[]): void {
