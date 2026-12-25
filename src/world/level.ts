@@ -31,6 +31,8 @@ export interface Spawn {
 }
 
 export interface Level {
+  /** Mesh grafiche, da vestire con i materiali dello stile. */
+  visuals: Mesh[];
   colliders: Collider[];
   grindLines: GrindLine[];
   spawn: Spawn;
@@ -45,12 +47,15 @@ export async function loadLevel(scene: Scene, url: string): Promise<Level> {
   const result = await ImportMeshAsync(url, scene);
   const nodes: TransformNode[] = [...result.meshes, ...result.transformNodes];
 
-  const level: Level = { colliders: [], grindLines: [], spawn: { position: Vector3.Zero(), forward: new Vector3(0, 0, 1) } };
+  const level: Level = { visuals: [], colliders: [], grindLines: [], spawn: { position: Vector3.Zero(), forward: new Vector3(0, 0, 1) } };
   let spawnFound = false;
 
   for (const node of nodes) {
     const role = roleOf(node.name);
-    if (role === "visual") continue;
+    if (role === "visual") {
+      if (node instanceof Mesh && node.getTotalVertices() > 0) level.visuals.push(node);
+      continue;
+    }
     node.computeWorldMatrix(true);
     const extras = (node.metadata?.gltf?.extras ?? {}) as Record<string, unknown>;
 

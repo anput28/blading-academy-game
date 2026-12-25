@@ -36,7 +36,7 @@ Il riferimento è **Inside** di Playdead, **più colorato**. Se ne prende lo sti
 - **Graffiti:** quelli di "Foschia", poche sagome grandi con accenti rossi e gialli. Sono provvisori: vanno bene per la demo e si cambieranno in seguito.
 - **Prestazioni:** 60 fps in 1920×1080 su Intel UHD Graphics, senza fotogrammi persi.
 
-Il codice delle prove, con i valori esatti di colori e luce, è in `src/view/prototipo-stile/` (variante D, quella di partenza). È codice di prova: nel primo blocco si riscrive e si toglie.
+I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale per tutti i luoghi, in `src/view/environment.ts`. Il codice delle varianti è stato tolto. Resta provvisoria la ricolorazione del Tombstoned all'avvio (`src/view/tombstonedPaint.ts` e `murals.ts`), fino al park definitivo.
 
 ### Personaggi
 

@@ -18,6 +18,7 @@ npm run dev
 | `npm run typecheck` | Controllo dei tipi TypeScript |
 | `npm run build` | Build di produzione in `dist/` |
 | `npm run preview` | Serve la build di produzione in locale |
+| `npm run scatti` | Immagini dalla camera di gioco e misura degli fps (vedi sotto) |
 | `npm run assets` | Controlla e ottimizza i GLB esportati da Blender (vedi sotto) |
 
 Il deploy su GitHub Pages avviene in automatico a ogni push sul branch `main` (vedi `.github/workflows/deploy.yml`).
@@ -58,7 +59,22 @@ blender -b --factory-startup --python scripts/blender/build_tombstoned.py -- ass
 blender -b --factory-startup --python scripts/blender/build_test_park.py -- assets-src/locations/test-park
 ```
 
-Il gioco parte sul Tombstoned Skatepark ([ADR 0008](docs/adr/0008-scena-tombstoned.md)); lo skatepark di prova si apre aggiungendo `?luogo=test-park` all'indirizzo.
+Il gioco parte sul Tombstoned Skatepark ([ADR 0008](docs/adr/0008-scena-tombstoned.md)); lo skatepark di prova si apre aggiungendo `?luogo=test-park` all'indirizzo. `?personaggio=capsula` mette la capsula di prova al posto del personaggio.
+
+## Immagini e fps
+
+Con `npm run dev` acceso in un altro terminale:
+
+```bash
+npm run scatti -- foto <cartella>         # le inquadrature fisse del gioco, sempre uguali a ogni esecuzione
+npm run scatti -- fps <cartella>          # fps in 1920×1080 a 60 Hz: è la misura da riportare nei ticket
+npm run scatti -- fps-libero <cartella>   # senza limite di fotogrammi: quanto margine resta
+```
+
+- **Opzioni:** `--luogo test-park`, `--personaggio capsula`, `--indirizzo <url>` (di base `http://localhost:5173`).
+- **Chrome:** lo strumento ne avvia uno suo, senza finestra. Se non è nella cartella solita di Windows, il percorso va nella variabile `CHROME`.
+- **Fps:** durante la misura il computer non deve fare altro. Lo strumento chiede la scheda grafica integrata; quella usata è scritta nel risultato (`gpu`).
+- **`persi`:** fotogrammi durati più di 25 ms; `primi_persi` dice quando.
 
 ## Struttura
 

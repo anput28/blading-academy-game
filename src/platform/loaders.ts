@@ -1,5 +1,7 @@
 import { MeshoptCompression } from "@babylonjs/core/Meshes/Compression/meshoptCompression";
+import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
+import type { GLTFFileLoader } from "@babylonjs/loaders/glTF/glTFFileLoader";
 
 /**
  * Registra i loader di Babylon (glTF/GLB compreso) in modalità dinamica: il codice di ogni
@@ -9,6 +11,11 @@ import { registerBuiltInLoaders } from "@babylonjs/loaders/dynamic";
  */
 export function registerLoaders(): void {
   registerBuiltInLoaders();
+  // I materiali dello stile (view/environment.ts) leggono i colori delle texture così come sono:
+  // con i buffer sRGB la scheda grafica li convertirebbe in lineare, e apparirebbero più scuri.
+  SceneLoader.OnPluginActivatedObservable.add((plugin) => {
+    if (plugin.name === "gltf") (plugin as GLTFFileLoader).useSRGBBuffers = false;
+  });
 }
 
 /**

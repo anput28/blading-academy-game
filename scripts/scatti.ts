@@ -1,0 +1,256 @@
+/**
+ * Immagini dalla camera di gioco e misura degli fps, con Chrome senza finestra in 1920×1080.
+ *
+ *   npm run scatti -- foto <cartella>        le inquadrature fisse del luogo, sempre uguali
+ *   npm run scatti -- fps <cartella>         come su uno schermo a 60 Hz: è la misura da riportare nei ticket
+ *   npm run scatti -- fps-libero <cartella>  senza limite di fotogrammi: quanto margine resta
+ *
+ * Opzioni:
+ *   --luogo test-park        un altro luogo (di base il Tombstoned)
+ *   --personaggio capsula    la capsula di prova al posto del personaggio
+ *   --indirizzo <url>        di base http://localhost:5173
+ *
+ * Serve `npm run dev` acceso. Chrome è avviato e chiuso da qui, con un profilo suo; se non è nella
+ * cartella solita, il percorso si indica nella variabile d'ambiente CHROME.
+ */
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { parseArgs } from "node:util";
+
+interface Shot {
+  name: string;
+  /** Codice che mette lo skater al punto di partenza. */
+  at: string;
+  /** Tasti tenuti premuti fino allo scatto. */
+  hold: string[];
+  /** Tasto premuto per un attimo all'inizio. */
+  tap?: string;
+  /** Tempo di gioco prima dello scatto (s). */
+  wait: number;
+}
+
+interface Place {
+  shots: Shot[];
+  /** Partenze delle corse su cui si misurano gli fps. */
+  runs: string[];
+}
+
+interface Page {
+  js(expression: string): Promise<unknown>;
+  screenshot(file: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+const MODES = ["foto", "fps", "fps-libero"];
+const RUN_SECONDS = 4;
+const LOST_MS = 25;
+
+/** Mette lo skater in un punto (coordinate Babylon, metri), con direzione e velocità. */
+function place(x: number, y: number, z: number, dx: number, dz: number, speed: number): string {
+  return `{ const s = game.skater; s.respawn(); const V = s.position.constructor; const l = Math.hypot(${dx}, ${dz});
+    s.position = new V(${x}, ${y} + 0.13, ${z}); s.heading = new V(${dx} / l, 0, ${dz} / l); s.velocity = s.heading.scale(${speed}); s.markSafe(); }`;
+}
+
+const PLACES: Record<string, Place> = {
+  tombstoned: {
+    shots: [
+      { name: "1-ingresso", at: place(0, 0, -19, 0, -1, 3), hold: ["KeyW"], wait: 1.1 },
+      { name: "2-funbox", at: place(6.6, 0, -20, 0, -1, 5), hold: [], wait: 0.9 },
+      { name: "3-ritorno", at: place(-1.5, 0, -45, 0.12, 1, 4), hold: ["KeyW"], wait: 1.3 },
+      { name: "4-soul", at: place(11.95, 1.25, -30, 0, -1, 6), hold: [], tap: "KeyV", wait: 0.5 },
+    ],
+    runs: [place(0, 0, -19, 0, -1, 4), place(-1.5, 0, -45, 0.05, 1, 4)],
+  },
+  "test-park": {
+    shots: [
+      { name: "1-quarter", at: place(0, 0, 9, 0, -1, 3), hold: ["KeyW"], wait: 0.8 },
+      { name: "2-rail", at: place(-3.5, 0, 9, 0, -1, 3), hold: ["KeyW"], wait: 0.8 },
+      { name: "3-ledge", at: place(3.5, 0, 9, 0, -1, 3), hold: ["KeyW"], wait: 0.8 },
+      { name: "4-ritorno", at: place(0, 0, -5, 0, 1, 3), hold: ["KeyW"], wait: 0.8 },
+    ],
+    runs: [place(0, 0, 9, 0, -1, 3), place(0, 0, -5, 0, 1, 3)],
+  },
+};
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    luogo: { type: "string", default: "tombstoned" },
+    personaggio: { type: "string" },
+    indirizzo: { type: "string", default: "http://localhost:5173" },
+  },
+});
+const [mode, out] = positionals;
+if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo)) {
+  console.error(`Uso: npm run scatti -- <${MODES.join("|")}> <cartella> [--luogo ${Object.keys(PLACES).join("|")}] [--personaggio capsula] [--indirizzo <url>]`);
+  process.exit(1);
+}
+const url = new URL(values.indirizzo);
+url.searchParams.set("luogo", values.luogo);
+if (values.personaggio) url.searchParams.set("personaggio", values.personaggio);
+if (!(await fetch(url).then((r) => r.ok, () => false))) {
+  console.error(`${url.origin} non risponde: avvia prima \`npm run dev\`.`);
+  process.exit(1);
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const key = (type: "keydown" | "keyup", code: string) => `window.dispatchEvent(new KeyboardEvent("${type}", { code: "${code}", bubbles: true }));`;
+
+/**
+ * Per le immagini il tempo lo diamo noi, un sessantesimo per volta: il gioco si ferma appena nasce
+ * (`window.game`), prima del primo fotogramma, così ogni esecuzione dà le stesse inquadrature.
+ */
+const MANUAL_TIME = `{ let game; Object.defineProperty(window, "game", { get: () => game, set: (g) => {
+  game = g; const engine = g.scene.getEngine(); engine.stopRenderLoop(); engine.getDeltaTime = () => 1000 / 60;
+  window.advance = (n) => { for (let i = 0; i < n; i++) g.scene.render(); }; } }); }`;
+
+/** Apre il gioco in Chrome (protocollo DevTools) e aspetta che la scena sia pronta. */
+async function openGame(port: number, manualTime: boolean): Promise<Page> {
+  let target: { webSocketDebuggerUrl: string } | null = null;
+  for (let i = 0; !target; i++) {
+    if (i > 60) throw new Error("Chrome non risponde");
+    target = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => null);
+    if (!target) await sleep(200);
+  }
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve) => (socket.onopen = resolve));
+  const waiting = new Map<number, (message: any) => void>();
+  let lastId = 0;
+  let broken = false;
+  socket.onmessage = (event) => {
+    const message = JSON.parse(String(event.data));
+    if (message.id) waiting.get(message.id)?.(message);
+    if (message.method === "Runtime.exceptionThrown") {
+      broken = true;
+      console.error("errore:", message.params.exceptionDetails.exception?.description);
+    }
+    if (message.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(message.params.type)) {
+      if (message.params.type === "error") broken = true;
+      console.error(`${message.params.type}:`, message.params.args.map((a: any) => a.value ?? a.description).join(" ").slice(0, 600));
+    }
+  };
+  const send = (method: string, params: object = {}) =>
+    new Promise<any>((resolve) => {
+      waiting.set(++lastId, resolve);
+      socket.send(JSON.stringify({ id: lastId, method, params }));
+    });
+  const js = async (expression: string): Promise<unknown> => {
+    const { result } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
+    return result.result.value;
+  };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  if (manualTime) await send("Page.addScriptToEvaluateOnNewDocument", { source: MANUAL_TIME });
+  await send("Page.navigate", { url: url.href });
+  for (let i = 0; !(await js("!!window.game && window.game.scene.isReady()").catch(() => false)); i++) {
+    if (broken || i > 150) throw new Error(`${url}: il gioco non parte`);
+    await sleep(200);
+  }
+  // niente HUD di debug, ed equilibrio nel grind sempre uguale
+  await js(`document.querySelector("#hud").style.display = "none"; game.skater.random = () => 0.5; true`);
+  await sleep(1500); // compilazione degli shader
+  return {
+    js,
+    async screenshot(file) {
+      const shot = await send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(file, Buffer.from(shot.result.data, "base64"));
+    },
+    async close() {
+      await send("Page.close");
+    },
+  };
+}
+
+async function photos(page: Page, shots: readonly Shot[]): Promise<void> {
+  await page.js("advance(30); true");
+  for (const s of shots) {
+    const tap = s.tap ? `${key("keydown", s.tap)} advance(4); ${key("keyup", s.tap)}` : "";
+    await page.js(`{ ${s.at} ${s.hold.map((k) => key("keydown", k)).join("")} advance(2); ${tap} advance(${Math.round(s.wait * 60)}); } true`);
+    const state = await page.js(`game.skater.state + " @ " + game.skater.feet.asArray().map((n) => n.toFixed(1)).join(" ")`);
+    await page.js(`new Promise((r) => requestAnimationFrame(() => { advance(1); requestAnimationFrame(() => r(true)); }))`);
+    await page.screenshot(path.join(out, `${s.name}.png`));
+    console.log(s.name, state);
+    await page.js(`${s.hold.map((k) => key("keyup", k)).join("")} true`);
+  }
+}
+
+/** Corse vere con la spinta premuta. Una prima corsa di riscaldamento non conta. */
+async function fps(page: Page, runs: readonly string[]): Promise<unknown> {
+  const gpu = await page.js(`(() => { const gl = document.createElement("canvas").getContext("webgl2"); const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER); })()`);
+  const size = await page.js(`(() => { const e = game.scene.getEngine(); return e.getRenderWidth() + "x" + e.getRenderHeight(); })()`);
+  const run = (at: string, seconds: number) =>
+    page.js(`(async () => { ${at} ${key("keydown", "KeyW")} const times = []; const start = performance.now(); let last = start;
+      while (last < start + ${seconds * 1000}) { await new Promise((r) => game.scene.onAfterRenderObservable.addOnce(r)); const now = performance.now(); times.push(now - last); last = now; }
+      ${key("keyup", "KeyW")} return times; })()`) as Promise<number[]>;
+  await run(runs[0], 1);
+  const times: number[] = [];
+  const lost: string[] = [];
+  for (const [i, at] of runs.entries()) {
+    let elapsed = 0;
+    for (const t of await run(at, RUN_SECONDS)) {
+      elapsed += t;
+      times.push(t);
+      // un fotogramma perso a 60 Hz dura almeno due intervalli (33 ms): 25 è la soglia a metà
+      if (t > LOST_MS) lost.push(`corsa ${i + 1}, ${(elapsed / 1000).toFixed(2)} s: ${t.toFixed(0)} ms`);
+    }
+  }
+
+  times.sort((a, b) => a - b);
+  const mean = (t: readonly number[]) => t.reduce((a, b) => a + b, 0) / t.length;
+  const at = (share: number) => times[Math.floor(times.length * share)];
+  return {
+    gpu,
+    size,
+    fps: +(1000 / mean(times)).toFixed(1),
+    mediana_ms: +at(0.5).toFixed(2),
+    p95_ms: +at(0.95).toFixed(2),
+    fps_1pct: +(1000 / mean(times.slice(Math.floor(times.length * 0.99)))).toFixed(1),
+    persi: lost.length,
+    primi_persi: lost.slice(0, 5),
+    fotogrammi: times.length,
+  };
+}
+
+mkdirSync(out, { recursive: true });
+const port = 9400 + Math.floor(Math.random() * 400);
+const profile = mkdtempSync(path.join(tmpdir(), "scatti-"));
+const chrome = spawn(
+  process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  [
+    "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=1920,1080",
+    "--use-angle=d3d11", "--force_low_power_gpu", "--no-first-run", "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
+    ...(mode === "fps-libero" ? ["--disable-gpu-vsync", "--disable-frame-rate-limit"] : []), "about:blank",
+  ],
+  { stdio: "ignore" },
+);
+const closed = new Promise((resolve) => chrome.once("close", resolve));
+chrome.once("error", (error) => {
+  console.error(`Chrome non parte (${error.message}): indica il percorso nella variabile CHROME.`);
+  process.exit(1);
+});
+try {
+  const page = await openGame(port, mode === "foto");
+  const { shots, runs } = PLACES[values.luogo];
+  if (mode === "foto") await photos(page, shots);
+  else {
+    const result = await fps(page, runs);
+    console.log(result);
+    writeFileSync(path.join(out, `${mode}.json`), JSON.stringify(result, null, 1));
+  }
+  await page.close();
+} finally {
+  chrome.kill();
+  await closed;
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch {
+    // Windows può tenere bloccato qualche file per un momento: resta nella cartella temporanea
+  }
+}

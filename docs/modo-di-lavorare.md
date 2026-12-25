@@ -51,6 +51,7 @@ La specifica di un blocco si scrive solo quando il precedente è finito, così t
 - **Logica** (pattinata, grind, nomi dei trick): test automatici, poi la prova di Angelo nel gioco.
 - **Aspetto e animazioni:** immagini dalla camera di gioco e, per ogni grind, il foglio con la posa da più lati. L'approvazione di Angelo è scritta tra i criteri del ticket.
 - **Prestazioni:** gli fps si misurano a ogni cambiamento di luce, ombre, foschia o modelli.
+- **Strumento:** immagini e fps si ottengono con `npm run scatti` (vedi il [README](../README.md#immagini-e-fps)).
 
 ### Un ticket per volta
 

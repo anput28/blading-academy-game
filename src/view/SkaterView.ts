@@ -1,6 +1,7 @@
 import type { Scene } from "@babylonjs/core/scene";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -86,6 +87,10 @@ export class SkaterView implements GameModule {
     arrow.rotation.x = Math.PI / 2; // la punta (asse Y del cono) va verso Z = avanti
     arrow.scaling.z = 0.1; // schiacciata sul terreno
     arrow.position.set(0, 0.02, 0.55);
+  }
+
+  get meshes(): AbstractMesh[] {
+    return this.root.getChildMeshes();
   }
 
   get position(): Vector3 {
