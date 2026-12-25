@@ -21,7 +21,7 @@ npm run dev
 | `npm run scatti` | Immagini dalla camera di gioco e misura degli fps (vedi sotto) |
 | `npm run assets` | Controlla e ottimizza i GLB esportati da Blender (vedi sotto) |
 
-Il deploy su GitHub Pages avviene in automatico a ogni push sul branch `main` (vedi `.github/workflows/deploy.yml`).
+Il deploy su GitHub Pages avviene in automatico a ogni push su `main` o `alternative-dev` (vedi `.github/workflows/deploy.yml`): `main` in `/`, `alternative-dev` in `/alternative/`.
 
 ## Comandi di gioco (provvisori)
 

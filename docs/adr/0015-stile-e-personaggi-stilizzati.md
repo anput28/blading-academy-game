@@ -90,4 +90,4 @@ Personaggio e park approvati dalla camera di gioco, fogli dei grind approvati, 6
 - La somiglianza è meno precisa che su `main`: i lineamenti non sono quelli della persona.
 - Lo stile dipende da luce, ombre e foschia, che pesano sulle prestazioni: si misurano già nelle tre varianti.
 - I grind groove chiedono regole nuove per riconoscere il lato (frontside o backside). Andranno descritte prima di farle, come nell'ADR 0007.
-- Per ora il branch gira solo in locale: GitHub Pages pubblica `main`.
+- Il sito pubblico ospita entrambe le versioni (Angelo, 2026-12-25): `main` in `/`, questa in `/alternative/`. Ogni pubblicazione sostituisce tutto il sito: finché su `main` resta il vecchio `deploy.yml`, un push su `main` toglie questa versione e va ripubblicata da qui.

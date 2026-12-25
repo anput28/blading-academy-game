@@ -1,8 +1,11 @@
+# Il sito è uno solo e ogni pubblicazione lo sostituisce tutto: si costruiscono sempre entrambe le versioni.
+#   main             → /
+#   alternative-dev  → /alternative/
 name: Deploy su GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, alternative-dev]
   workflow_dispatch:
 
 permissions:
@@ -19,16 +22,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+      - uses: actions/checkout@v4
+        with:
+          ref: alternative-dev
+          path: alternative
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+          cache-dependency-path: |
+            main/package-lock.json
+            alternative/package-lock.json
+      - name: Versione di main
+        working-directory: main
+        run: npm ci && npm test && npm run build
+      - name: Versione di alternative-dev
+        working-directory: alternative
+        run: npm ci && npm test && npm run build
+      - name: Unisce le due versioni
+        run: |
+          mv main/dist site
+          mv alternative/dist site/alternative
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   deploy:
     needs: build

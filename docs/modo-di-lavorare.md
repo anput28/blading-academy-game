@@ -39,7 +39,7 @@ La specifica di un blocco si scrive solo quando il precedente è finito, così t
 
 - Si lavora su `alternative-dev`. `main` segue la sua strategia e non si tocca da qui.
 - Il codice del prototipo resta in un branch `prototype/<nome>`. Su `alternative-dev` arriva solo lo stile scelto.
-- GitHub Pages pubblica solo `main`: questa versione gira in locale.
+- Ogni push su `alternative-dev` pubblica entrambe le versioni: `main` in `/`, questa in [`/alternative/`](https://anput28.github.io/blading-academy-game/alternative/). Un push su `main` toglie questa versione dal sito, finché il suo `deploy.yml` non è aggiornato: si ripubblica con `gh workflow run deploy.yml --ref alternative-dev`.
 
 ### Issue
 
