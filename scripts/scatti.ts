@@ -2,13 +2,14 @@
  * Immagini dalla camera di gioco e misura degli fps, con Chrome senza finestra in 1920×1080.
  *
  *   npm run scatti -- foto <cartella>        le inquadrature fisse del luogo, sempre uguali
- *   npm run scatti -- personaggio <cartella> il personaggio da vicino: mezzo busto e pose, al sole e in ombra
+ *   npm run scatti -- personaggio <cartella> il personaggio da vicino: mezzo busto e pose, al sole e in ombra; le 6 pose estreme anche in un foglio
  *   npm run scatti -- fps <cartella>         come su uno schermo a 60 Hz: è la misura da riportare nei ticket
  *   npm run scatti -- fps-libero <cartella>  senza limite di fotogrammi: quanto margine resta
  *
  * Opzioni:
  *   --luogo test-park        un altro luogo (di base il Tombstoned)
  *   --personaggio capsula    la capsula di prova al posto del personaggio
+ *   --solo sole              con `personaggio`, solo gli scatti il cui nome comincia così
  *   --indirizzo <url>        di base http://localhost:5173
  *
  * Serve `npm run dev` acceso. Chrome è avviato e chiuso da qui, con un profilo suo; se non è nella
@@ -19,6 +20,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import sharp from "sharp";
 
 interface Shot {
   name: string;
@@ -92,6 +94,7 @@ const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
   const bust: View[] = [0, 40, 90, 180].map((angle) => ({ name: `busto-${angle}`, angle, distance: 1.15, height: 1.6, target: 1.42 }));
   const full: View[] = [35, 145].map((angle) => ({ name: `${angle}`, angle, distance: 3.1, height: 1.5, target: 0.85 }));
   const skates: View[] = [0, 45, 90, 180, 225].map((angle) => ({ name: `pattini-${angle}`, angle, distance: 0.95, height: 0.42, target: 0.13 }));
+  const hands: View[] = [-60, 60, 120].map((angle) => ({ name: `polsiere-${angle}`, angle, distance: 1.1, height: 1.05, target: 0.88 }));
   const pose = (name: string, speed: number, hold: string[], wait: number, tap?: string) => ({
     shot: { name, at: place(...SUN, 0.12, 1, speed), hold, tap, wait },
     views: full,
@@ -101,7 +104,7 @@ const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
     views: full,
   });
   return [
-    { shot: { name: "sole", at: place(...SUN, -0.8, -0.6, 0), hold: [], wait: 0.7 }, views: [...bust, ...skates, ...full] },
+    { shot: { name: "sole", at: place(...SUN, -0.8, -0.6, 0), hold: [], wait: 0.7 }, views: [...bust, ...hands, ...skates, ...full] },
     { shot: { name: "ombra", at: place(...SHADE, 0, -1, 0), hold: [], wait: 0.7 }, views: [...bust, ...skates, ...full] },
     pose("spinta-1", 4, ["KeyW"], 0.75),
     pose("spinta-2", 4, ["KeyW"], 1.05),
@@ -117,17 +120,22 @@ const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
   ];
 })();
 
+/** Le pose in cui vestiti e pattini si piegano di più: una colonna per posa, una riga per inquadratura. */
+const SHEET = ["spinta-2", "fakie", "carica", "volo", "atterraggio", "soul"];
+const SHEET_VIEWS = [35, 145];
+
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
     luogo: { type: "string", default: "tombstoned" },
     personaggio: { type: "string" },
+    solo: { type: "string", default: "" },
     indirizzo: { type: "string", default: "http://localhost:5173" },
   },
 });
 const [mode, out] = positionals;
 if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo) || (mode === "personaggio" && values.luogo !== "tombstoned")) {
-  console.error(`Uso: npm run scatti -- <${MODES.join("|")}> <cartella> [--luogo ${Object.keys(PLACES).join("|")}] [--personaggio capsula] [--indirizzo <url>]`);
+  console.error(`Uso: npm run scatti -- <${MODES.join("|")}> <cartella> [--luogo ${Object.keys(PLACES).join("|")}] [--personaggio capsula] [--solo <nome>] [--indirizzo <url>]`);
   process.exit(1);
 }
 const url = new URL(values.indirizzo);
@@ -231,9 +239,9 @@ async function photos(page: Page, shots: readonly Shot[]): Promise<void> {
 
 /** Il personaggio da vicino, con una camera a parte: il tempo si ferma mentre gli si gira attorno. */
 async function portraits(page: Page): Promise<void> {
-  await page.js(`advance(30); { const follow = game.scene.activeCamera; window.portrait = new follow.constructor("ritratto", follow.position.clone(), game.scene);
+  await page.js(`document.querySelector(".trick-hud").style.display = "none"; advance(30); { const follow = game.scene.activeCamera; window.portrait = new follow.constructor("ritratto", follow.position.clone(), game.scene);
     portrait.minZ = 0.05; window.follow = follow; } true`);
-  for (const { shot, views } of PORTRAITS) {
+  for (const { shot, views } of PORTRAITS.filter((p) => p.shot.name.startsWith(values.solo))) {
     await stage(page, shot, async () => {
       for (const v of views) {
         await page.js(`new Promise((r) => requestAnimationFrame(() => { const s = game.skater, V = s.position.constructor;
@@ -248,6 +256,22 @@ async function portraits(page: Page): Promise<void> {
       }
     });
   }
+}
+
+/** Il foglio delle pose, dagli scatti appena fatti. */
+async function poseSheet(): Promise<void> {
+  const [width, height] = [600, 780];
+  const tiles = SHEET_VIEWS.flatMap((view, row) =>
+    SHEET.map(async (name, column) => ({
+      input: await sharp(path.join(out, `${name}-${view}.png`)).extract({ left: 575, top: 40, width: 770, height: 1000 }).resize(width, height).toBuffer(),
+      left: column * width,
+      top: row * height,
+    })),
+  );
+  await sharp({ create: { width: SHEET.length * width, height: SHEET_VIEWS.length * height, channels: 3, background: "#000" } })
+    .composite(await Promise.all(tiles))
+    .jpeg({ quality: 90 })
+    .toFile(path.join(out, "foglio-pose.jpg"));
 }
 
 /** Corse vere con la spinta premuta. Una prima corsa di riscaldamento non conta. */
@@ -310,7 +334,10 @@ try {
   const page = await openGame(port, mode === "foto" || mode === "personaggio");
   const { shots, runs } = PLACES[values.luogo];
   if (mode === "foto") await photos(page, shots);
-  else if (mode === "personaggio") await portraits(page);
+  else if (mode === "personaggio") {
+    await portraits(page);
+    if (!values.solo) await poseSheet();
+  }
   else {
     const result = await fps(page, runs);
     console.log(result);

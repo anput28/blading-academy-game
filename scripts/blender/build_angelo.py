@@ -1,7 +1,7 @@
 """Angelo secondo l'ADR 0015: corpo comune MakeHuman (CC0), scheletro e animazioni di Nico, e sopra
 i pezzi del personaggio, ognuno generato a parte e a tinta unita: testa, barba, capelli, viso, collo,
-mani, felpa, jeans. I pattini sono un modello a sé (pattino_aggressive.py). Casco e polsiere sono
-ancora quelli del prototipo (ticket #7).
+mani, felpa, jeans. Casco e polsiere sono in protezioni.py; i pattini sono un modello a sé
+(pattino_aggressive.py).
 
 Serve l'estensione MPFB, quindi senza --factory-startup:
     blender -b --python scripts/blender/build_angelo.py -- assets-src/characters/angelo
@@ -22,8 +22,9 @@ import crea_nico as N  # noqa: E402
 import nico_pose  # noqa: E402
 from pattino_aggressive import build_skate  # noqa: E402
 from personaggio import (  # noqa: E402
-    Head, attach, build_clips, decimate, ellipse, export, follow, garment, paint, piece, reset_pose, rigid, triangles,
+    Head, attach, build_clips, decimate, ellipse, export, follow, garment, paint, piece, reset_pose, triangles,
 )
+from protezioni import build_helmet, build_wrist_guards  # noqa: E402
 
 V = Vector
 N.MACRO.update(age=0.45, muscle=0.45, weight=0.36, height=0.5, proportions=0.7)
@@ -39,7 +40,6 @@ OPEN_ARMS = {"push": (17, 17), "jump_charge": (18, 18), "jump_charge_fakie": (4,
 COLORS = {
     "pelle": "#D09A74", "capelli": "#35231F", "barba": "#452F27", "occhi": "#17100F", "labbra": "#B0705A",
     "felpa": "#784832", "costine": "#603928", "jeans": "#201D21",
-    "nero": "#201C28",
 }
 
 
@@ -211,8 +211,12 @@ def build_jeans(human, B, bone_names):
         h, k, a = B[f"thigh_{s}"][0], B[f"calf_{s}"][0], B[f"foot_{s}"][0]
         out = V((0.008 * sx, 0, 0))
         points = [h + V((-0.018 * sx, 0, -0.01)), h.lerp(k, 0.16) + V((-0.012 * sx, 0, 0)), h.lerp(k, 0.4) + out, h.lerp(k, 0.75) + out, k + out + V((0, -0.003, -0.02)), k.lerp(a, 0.4) + out]
-        points += [V((a.x + 0.004 * sx, a.y + 0.010, z)) for z in (0.405, 0.365, 0.335, 0.300, 0.272)]
-        volumes.append(N.loft(N.tube_rings(points, [0.088, 0.092, 0.097, 0.095, 0.093, 0.093, 0.099, 0.111, 0.097, 0.111, 0.101], 24), True, True))
+        points += [V((a.x + 0.004 * sx, a.y + 0.010, z)) for z in (0.385, 0.340, 0.305, 0.258, 0.220)]
+        rings = N.tube_rings(points, [0.088, 0.092, 0.097, 0.095, 0.093, 0.093, 0.099, 0.111, 0.097, 0.111, 0.101], 24)
+        for ring, tilt in zip(rings[-3:], (0.10, 0.25, 0.32)):  # davanti si ferma sui lacci, dietro scende sul tallone
+            for p in ring:
+                p.z -= (p.y - a.y - 0.010) * tilt
+        volumes.append(N.loft(rings, True, True))
 
     def bone_of(co, bone):
         side = "l" if co.x > 0 else "r"
@@ -221,56 +225,14 @@ def build_jeans(human, B, bone_names):
         if bone.startswith(("thigh", "calf")):
             return bone[:-1] + (side if abs(co.x) > 0.02 else bone[-1])
         return bone if bone in ("pelvis", "spine_01") else ("pelvis" if bone in bone_names else None)
-    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.40, hip.z - 0.16, z)), smooth=7)]
 
-
-# --- Casco e polsiere: quelli del prototipo ----------------------------------------------
-
-
-def build_helmet(head):
-    ez, cy = head.eye_z, head.center.y
-    center = V((0, cy + 0.012, ez + 0.028))
-    rx, ry, rz = 0.092, 0.112, head.top + 0.02 - center.z
-    rings, segs = [], 34
-    for j in range(13):
-        ring = []
-        for i in range(segs):
-            a = 2 * math.pi * i / segs
-            ca, sa = math.cos(a), math.sin(a)  # sa = -1 davanti
-            edge = (0.05 if sa < 0 else -0.62) * abs(sa) ** 1.4 - 0.12 * (1 - abs(sa))
-            low = math.asin(max(-0.75, min(0.3, edge)))
-            phi = low + (math.pi / 2 - 0.02 - low) * j / 12
-            k = 1.0 + 0.05 * math.exp(-(((phi - low) / 0.18) ** 2))  # bordo leggermente svasato
-            f = abs(math.cos(phi)) ** 0.85
-            ring.append(center + V((rx * ca * f * k, ry * sa * f * k, rz * math.sin(phi))))
-        rings.append(ring)
-    helmet = N.mesh_object("casco", head.grown(N.loft(rings, False, True)))
-    m = helmet.modifiers.new("s", "SOLIDIFY")
-    m.thickness, m.offset = 0.012, 1.0
-    N.bake_modifiers(helmet)
-    helmet.data.shade_smooth()
-    paint(helmet, COLORS["nero"])
-    out = [rigid(helmet, {"head": 1})]
-    for s in (-1, 1):
-        points = [V((s * 0.088, cy - 0.028, ez + 0.02)), head.on_surface(V((s * 0.075, -0.01, -0.05)), 0.007),
-                  head.on_surface(V((s * 0.045, -0.02, -0.095)), 0.007), head.on_surface(V((0, -0.035, -0.115)), 0.008)]
-        out.append(piece("cinghia", head.grown(N.loft(N.tube_rings(points, [0.0042] * 4, 8), True, True)), COLORS["nero"], {"head": 1}))
-    return out
-
-
-def build_wrist_guards(B):
-    out = []
-    for s in ("l", "r"):
-        e, w, t = B[f"lowerarm_{s}"][0], B[f"hand_{s}"][0], B[f"middle_01_{s}"][0]
-        points = [e.lerp(w, 0.7), e.lerp(w, 0.8), w, w.lerp(t, 0.45), w.lerp(t, 0.8)]
-        axis = (w - e).normalized()
-
-        def weights(co, w=w, axis=axis, s=s):
-            k = N.smoothstep(-0.02, 0.02, (co - w).dot(axis))
-            return {f"lowerarm_{s}": 1 - k, f"hand_{s}": k}
-        radii = [(0.034, 0.034), (0.036, 0.036), (0.04, 0.034), (0.026, 0.049), (0.022, 0.05)]
-        out.append(piece(f"polsiera_{s}", N.loft(N.tube_rings(points, radii, 18, ref=V((0, 1, 0))), True, True), COLORS["nero"], weights))
-    return out
+    def resting_hem(co, bones):
+        """Il fondo si appoggia sul pattino: quando la caviglia si piega, lo segue a metà."""
+        share = 0.5 * (1 - N.smoothstep(0.22, 0.33, co.z))
+        out = {k: w * (1 - share) for k, w in bones.items()}
+        out["foot_l" if co.x > 0 else "foot_r"] = share
+        return out
+    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, resting_hem, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.40, hip.z - 0.16, z)), smooth=7)]
 
 
 def main():

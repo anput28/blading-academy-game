@@ -4,7 +4,7 @@
 
 Per ogni animazione stampa la profondità massima (mm) e quanti vertici superano la tolleranza:
 - jeans: parte coperta dalla felpa a riposo che ne esce;
-- pattino: parte della gamba del pattino coperta dai jeans a riposo che ne esce;
+- pattino: parte del pattino (gambale e scarpa) coperta dai jeans a riposo che ne esce;
 - braccia: mani, polsiere e maniche che entrano nei jeans.
 """
 
@@ -24,6 +24,10 @@ def posed(name):
 
 def points(name):
     return [v.co.copy() for obj in posed(name) for v in obj.data.vertices]
+
+
+def boot_points():
+    return points("gambale") + points("scarpa")
 
 
 def tree(name):
@@ -54,7 +58,7 @@ def main():
     rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     torso, jeans = tree("felpa"), tree("jeans")
     hidden_jeans = [i for i, p in enumerate(points("jeans")) if depth(torso, p) > COVERED]
-    hidden_boot = [i for i, p in enumerate(points("gambale")) if depth(jeans, p) > COVERED]
+    hidden_boot = [i for i, p in enumerate(boot_points()) if depth(jeans, p) > COVERED]
     sleeve = [i for i, v in enumerate(bpy.data.objects["felpa"].data.vertices) if abs(v.co.x) > 0.27]
     for action in sorted(bpy.data.actions, key=lambda a: a.name):
         rig.animation_data.action = action
@@ -63,7 +67,7 @@ def main():
         for frame in range(0, int(action.frame_end) + 1, STEP):
             bpy.context.scene.frame_set(frame)
             torso, jeans = tree("felpa"), tree("jeans")
-            now, boot, cloth = points("jeans"), points("gambale"), points("felpa")
+            now, boot, cloth = points("jeans"), boot_points(), points("felpa")
             arms = points("mani") + points("polsiera") + [cloth[i] for i in sleeve]
             for name, depths in (("jeans", [-depth(torso, now[i]) for i in hidden_jeans]), ("pattino", [-depth(jeans, boot[i]) for i in hidden_boot]),
                                  ("braccia", [depth(jeans, p) for p in arms])):
