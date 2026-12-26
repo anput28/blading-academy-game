@@ -88,7 +88,7 @@ Con `npm run dev` acceso in un altro terminale:
 
 ```bash
 npm run scatti -- foto <cartella>         # le inquadrature fisse del gioco, sempre uguali a ogni esecuzione
-npm run scatti -- personaggio <cartella>  # il personaggio da vicino: mezzo busto e pose, al sole e in ombra
+npm run scatti -- personaggio <cartella>  # il personaggio da vicino: mezzo busto, pattini e pose, al sole e in ombra
 npm run scatti -- fps <cartella>          # fps in 1920×1080 a 60 Hz: è la misura da riportare nei ticket
 npm run scatti -- fps-libero <cartella>   # senza limite di fotogrammi: quanto margine resta
 ```

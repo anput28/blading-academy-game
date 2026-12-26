@@ -1,7 +1,7 @@
 """Pattino aggressive anti-rocker, modello a sé montabile su ogni personaggio (glossario: Pattino).
 
 Dettagli dei pattini di Angelo nelle foto (Razors Cult Level One), in forme pulite e senza marchi:
-- scocca unica: suola e telaio sono un solo pezzo stampato, con l'arco dell'H-block scavato al centro,
+- scocca unica: suola e telaio sono un solo pezzo stampato, con un leggero incavo al centro (H-block),
   l'onda del bordo che sale verso il tallone, l'ala bombata su cui si grinda (più larga all'esterno),
   l'incavo davanti e le borchie attorno agli assi;
 - coppa del tallone rialzata, con il canale verticale in cui scende la nervatura della scarpa;
@@ -27,11 +27,11 @@ COLORS = {
 }
 AXLE_Z = 0.0285
 BACK, ANTI_BACK, ANTI_FRONT, FRONT = 0.078, -0.014, -0.108, -0.200
-MIDDLE = (ANTI_BACK + ANTI_FRONT) / 2  # centro dell'arco dell'H-block
+MIDDLE = (ANTI_BACK + ANTI_FRONT) / 2  # centro dell'H-block
 WALL_IN, WALL_OUT = 0.0165, 0.0245  # fianchi del telaio, dal centro
 BOSS = 0.015  # raggio della borchia attorno agli assi
 TIP, HEEL = N.SHELL[-1][0], N.SHELL[0][0]
-SHELL_LOW = 0.094  # fondo della scarpa, nascosto nella scocca
+SHELL_LOW = 0.078  # fondo della scarpa, nascosto nella scocca
 BODY_BACK, BODY_FRONT = HEEL + 0.012, TIP - 0.007  # estremi della scocca
 PANEL_BACK, PANEL_FRONT = -0.126, -0.180  # incavo sui fianchi del telaio, davanti: dietro lo coprirebbe l'ala
 PANEL_LOW, PANEL_HIGH, PANEL_DEPTH = 0.0190, 0.0480, 0.0030
@@ -63,7 +63,7 @@ def shell_width(y):
 
 def shell_top(y):
     """Come N.SHELL, con la punta più alta e piena."""
-    return N.SOLE_TOP - 0.004 + N.shell_at(y)[1] * (1 + 0.32 * N.smoothstep(0.09, 0.17, -y))
+    return N.SOLE_TOP - 0.004 + N.shell_at(y)[1] * (1 + 0.20 * N.smoothstep(0.09, 0.17, -y))
 
 
 def shell_section(y, segs):
@@ -94,12 +94,12 @@ def shell_back(x, y):
 
 def body_top(y):
     """Bordo superiore: basso attorno alla punta, a onda sul fianco, alto sul tallone."""
-    return curve(y, [(BODY_BACK, 0.160), (0.086, 0.156), (0.064, 0.133), (0.026, 0.142), (-0.012, 0.137), (-0.082, 0.109), (-0.15, 0.107), (BODY_FRONT, 0.112)])
+    return curve(y, [(BODY_BACK, 0.136), (0.086, 0.132), (0.064, 0.108), (0.026, 0.115), (-0.012, 0.110), (-0.082, 0.090), (-0.15, 0.088), (BODY_FRONT, 0.091)])
 
 
 def body_low(y):
     """Bordo inferiore della suola, da cui cominciano i fianchi del telaio."""
-    return curve(y, [(BODY_BACK, 0.078), (0.076, 0.066), (0.044, 0.047), (0.004, 0.047), (-0.064, 0.063), (-0.190, 0.068), (BODY_FRONT, 0.074)])
+    return curve(y, [(BODY_BACK, 0.076), (0.076, 0.068), (0.044, 0.060), (0.004, 0.060), (-0.064, 0.063), (-0.190, 0.065), (BODY_FRONT, 0.069)])
 
 
 def wing(y):
@@ -108,11 +108,11 @@ def wing(y):
 
 
 def frame_bottom(y):
-    """Fondo dei fianchi del telaio: tondo attorno agli assi estremi, con l'arco dell'H-block al centro."""
+    """Fondo dei fianchi del telaio: tondo attorno agli assi estremi, con un leggero incavo al centro, l'H-block."""
     over = max(y - BACK, FRONT - y, 0)
     if over > 0:
         return AXLE_Z - math.sqrt(max(0.0, BOSS**2 - over**2))
-    return AXLE_Z - BOSS + 0.030 * (1 - N.smoothstep(0.006, 0.048, abs(y - MIDDLE)))
+    return AXLE_Z - BOSS + 0.010 * (1 - N.smoothstep(0.006, 0.044, abs(y - MIDDLE)))
 
 
 def body_half(y, frame, panel, bulge):
@@ -216,14 +216,14 @@ def build_skate(ankle, side):
     def side_line(s, points, radius, color, name):
         add(name, tube([P(s * (shell_side(y, z) + 0.0002), y, z) for y, z in points], radius, 4), color)
     for s in (-1, 1):
-        side_line(s, [(-0.128 - 0.0105 * k, 0.1205 + 0.0002 * k) for k in range(8)], 0.0013, "rilievi", "linea_punta")
-        side_line(s, [(-0.070 - 0.0125 * k, 0.1262) for k in range(6)], 0.0013, "rilievi", "linea_fianco")
-        side_line(s, [(0.052, 0.139), (0.056, 0.152), (0.064, 0.167), (0.074, 0.182)], 0.0013, "rilievi", "linea_tallone")
+        side_line(s, [(-0.128 - 0.0105 * k, 0.1010 + 0.0002 * k) for k in range(8)], 0.0013, "rilievi", "linea_punta")
+        side_line(s, [(-0.070 - 0.0125 * k, 0.1065) for k in range(6)], 0.0013, "rilievi", "linea_fianco")
+        side_line(s, [(0.052, 0.113), (0.055, 0.132), (0.062, 0.153), (0.073, 0.174)], 0.0013, "rilievi", "linea_tallone")
         for start, length in ((-0.0265, 0.019), (-0.0485, 0.012)):  # barrette chiare, inclinate come l'onda del bordo
             rows_out = []
             for k in range(3):
                 y = start - length * k / 2
-                low = 0.1465 + 0.34 * (y + 0.0265)
+                low = 0.1225 + 0.34 * (y + 0.0265)
                 rows_out.append([P(s * (shell_side(y + d, z) + off), y + d, z) for z, d, off in ((low, 0, -0.001), (low, 0, 0.0010), (low + 0.0062, 0.0015, 0.0010), (low + 0.0062, 0.0015, -0.001))])
             add("barretta", N.loft(rows_out, True, True), "barrette")
 
@@ -241,12 +241,12 @@ def build_skate(ankle, side):
     extra = []
     for s in (-1, 1):  # spalle ai lati del canale del tallone
         extra.append(N.loft([[P(s * x, y, z) for x, y in ((0.0065, 0.094), (0.0065, b), (0.0125, b - 0.0008), (0.0165, 0.094))]
-                             for z, b in ((0.112, 0.1035), (0.130, 0.1065), (0.160, 0.1060), (0.1655, 0.1030))], True, True))
+                             for z, b in ((0.092, 0.1035), (0.108, 0.1065), (0.137, 0.1060), (0.1425, 0.1030))], True, True))
         for y in (BACK, FRONT):  # borchie attorno agli assi
             extra.append(N.cylinder_bm(P(s * (WALL_OUT + 0.0008), y, AXLE_Z), BOSS - 0.0012, 0.0036, "X", 12))
-    extra.append(N.box_bm(P(0, 0.1005, 0.1185), (0.0250, 0.0100, 0.0110)))
+    extra.append(N.box_bm(P(0, 0.1005, 0.0965), (0.0250, 0.0100, 0.0110)))
     add("coppa_tallone", merge_bm(*extra), "scocca", sharp=30)
-    rib = [(0.1000, 0.122), (0.0975, 0.145), (0.0945, 0.168), (0.0915, 0.186), (0.0800, 0.200)]
+    rib = [(0.1000, 0.100), (0.0975, 0.130), (0.0945, 0.162), (0.0915, 0.186), (0.0800, 0.200)]
     add("nervatura", N.loft([[P(x, y + d, z) for x, d in ((-0.0045, -0.012), (-0.0030, 0.0035), (0.0030, 0.0035), (0.0045, -0.012))] for y, z in rib], True, True), "scarpa", sharp=30)
 
     # --- allacciatura: quattro anelli per lato sulle linguette, poi due ganci nascosti dai jeans
@@ -331,7 +331,7 @@ def build_skate(ankle, side):
     strap = [[P((rx + d) * math.cos(t), cy + (ry + d) * math.sin(t), z) for t in turns] for z, d in ((0.296, 0.004), (0.296, 0.0115), (0.318, 0.0125), (0.318, 0.004))]
     add("cinghia_gambale", N.loft(strap, closed=True), "imbottitura", calf)
     add("fibbia", N.box_bm(P(rx + 0.0135, cy - 0.022, 0.307), (0.007, 0.036, 0.016)), "rilievi", calf)
-    liner = [[P((rx + d) * math.cos(t), cy + (ry + d) * math.sin(t), z) for t in turns] for z, d in ((0.175, -0.010), (0.352, -0.002), (0.366, 0.001), (0.372, -0.008), (0.360, -0.018))]
+    liner = [[P((rx + d) * math.cos(t), cy + (ry + d) * math.sin(t), z) for t in turns] for z, d in ((0.186, -0.012), (0.352, -0.002), (0.366, 0.001), (0.372, -0.008), (0.360, -0.018))]
     add("collo_scarpetta", N.loft(liner, True, True), "imbottitura", calf)
 
     # --- ruote chiare agli estremi, anti-rocker nere e più piccole in mezzo
