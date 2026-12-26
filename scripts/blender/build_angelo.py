@@ -231,15 +231,15 @@ def build_helmet(head):
     ez, cy = head.eye_z, head.center.y
     center = V((0, cy + 0.012, ez + 0.028))
     rx, ry, rz = 0.092, 0.112, head.top + 0.02 - center.z
-    rings, segs = [], 40
-    for j in range(15):
+    rings, segs = [], 34
+    for j in range(13):
         ring = []
         for i in range(segs):
             a = 2 * math.pi * i / segs
             ca, sa = math.cos(a), math.sin(a)  # sa = -1 davanti
             edge = (0.05 if sa < 0 else -0.62) * abs(sa) ** 1.4 - 0.12 * (1 - abs(sa))
             low = math.asin(max(-0.75, min(0.3, edge)))
-            phi = low + (math.pi / 2 - 0.02 - low) * j / 14
+            phi = low + (math.pi / 2 - 0.02 - low) * j / 12
             k = 1.0 + 0.05 * math.exp(-(((phi - low) / 0.18) ** 2))  # bordo leggermente svasato
             f = abs(math.cos(phi)) ** 0.85
             ring.append(center + V((rx * ca * f * k, ry * sa * f * k, rz * math.sin(phi))))

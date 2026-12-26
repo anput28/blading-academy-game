@@ -87,10 +87,11 @@ const PLACES: Record<string, Place> = {
 const SUN = [-1.5, 0, -40] as const;
 const SHADE = [6.6, 0, -20] as const;
 
-/** Mezzo busto e pose del personaggio, sempre nel Tombstoned: ogni scatto con le sue inquadrature. */
+/** Mezzo busto, pattini e pose del personaggio, sempre nel Tombstoned: ogni scatto con le sue inquadrature. */
 const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
   const bust: View[] = [0, 40, 90, 180].map((angle) => ({ name: `busto-${angle}`, angle, distance: 1.15, height: 1.6, target: 1.42 }));
   const full: View[] = [35, 145].map((angle) => ({ name: `${angle}`, angle, distance: 3.1, height: 1.5, target: 0.85 }));
+  const skates: View[] = [0, 45, 90, 180, 225].map((angle) => ({ name: `pattini-${angle}`, angle, distance: 0.95, height: 0.42, target: 0.13 }));
   const pose = (name: string, speed: number, hold: string[], wait: number, tap?: string) => ({
     shot: { name, at: place(...SUN, 0.12, 1, speed), hold, tap, wait },
     views: full,
@@ -100,8 +101,8 @@ const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
     views: full,
   });
   return [
-    { shot: { name: "sole", at: place(...SUN, -0.8, -0.6, 0), hold: [], wait: 0.7 }, views: [...bust, ...full] },
-    { shot: { name: "ombra", at: place(...SHADE, 0, -1, 0), hold: [], wait: 0.7 }, views: [...bust, ...full] },
+    { shot: { name: "sole", at: place(...SUN, -0.8, -0.6, 0), hold: [], wait: 0.7 }, views: [...bust, ...skates, ...full] },
+    { shot: { name: "ombra", at: place(...SHADE, 0, -1, 0), hold: [], wait: 0.7 }, views: [...bust, ...skates, ...full] },
     pose("spinta-1", 4, ["KeyW"], 0.75),
     pose("spinta-2", 4, ["KeyW"], 1.05),
     pose("veloce", 7, [], 0.6),
