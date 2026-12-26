@@ -78,10 +78,15 @@ describe("Angelo pubblicato, gambe", () => {
     }
   });
 
-  it.each(["brake", "brake_fakie"])("%s: il pattino destro è trascinato di traverso, con la gamba quasi distesa", (clip) => {
+  it.each([
+    { clip: "brake", toe: "a destra", side: -1 },
+    { clip: "brake_fakie", toe: "a sinistra, con l'interno verso il corpo", side: 1 },
+  ])("$clip: il pattino destro è trascinato di traverso, con la punta $toe e la gamba quasi distesa", ({ clip, side }) => {
     for (const frame of framesOf(published, clip)) {
       const [ankle, toe] = [frame.bone("foot_r"), frame.bone("ball_r")];
-      expect(Math.abs(Math.atan2(toe[0] - ankle[0], toe[2] - ankle[2]) * 180 / Math.PI)).toBeGreaterThan(70);
+      const turned = side * Math.atan2(toe[0] - ankle[0], toe[2] - ankle[2]) * 180 / Math.PI;
+      expect(turned).toBeGreaterThan(70);
+      expect(turned).toBeLessThan(110);
       expect(extension(frame, "r")).toBeGreaterThan(0.89);
     }
   });

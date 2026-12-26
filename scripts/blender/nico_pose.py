@@ -497,15 +497,17 @@ def build_animations(arm):
     make_action(arm, "brake", [(0, brake_pose(0)), (10, brake_pose(1)), (20, brake_pose(0)), (30, brake_pose(-1))], 40, flow=True)
 
     # brake_fakie: la stessa T all'indietro. Il sinistro porta il peso, il destro è trascinato di traverso davanti alla sua
-    # punta; sguardo oltre la spalla sinistra
+    # punta, girato a sinistra: l'interno del pattino guarda il corpo, l'esterno guarda fuori. Il bacino si apre dallo stesso
+    # lato, quindi collo e testa girano meno per guardare oltre la spalla sinistra
     def brake_fakie_pose(j):
         return merge({
-            "hips": {"loc": (0.050 + 0.003 * j, 0.0, -0.120 - 0.004 * j), "rot": (2, 1.0 * j, -12)},
+            "hips": {"loc": (0.050 + 0.003 * j, 0.0, -0.120 - 0.004 * j), "rot": (2, 1.0 * j, 22)},
             "spine": (8, -0.6 * j, 6), "upper_arm.L": (-4, 14 + 2 * j, 2), "upper_arm.R": (-34, -20 + 2 * j, 6),
             "forearm.L": (-34, 0, 0), "forearm.R": (-40, 0, 0), "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
         }, look_back, {
+            "neck": (-6, 0, 22), "head": (-8, 4, 28),
             "foot_ik.L": {"loc": (0.080, 0.075, 0.17), "rot": (0, 0, 3)},
-            "foot_ik.R": {"loc": (0.010, -0.325, 0.1622), "rot": (0, -20, -84)}, "knee.R": (0, 0, 38),
+            "foot_ik.R": {"loc": (0.000, -0.335, 0.1622), "rot": (0, 20, 90)}, "knee.R": (0, 0, -46),
         })
     make_action(arm, "brake_fakie", [(0, brake_fakie_pose(0)), (10, brake_fakie_pose(1)), (20, brake_fakie_pose(0)),
                                      (30, brake_fakie_pose(-1))], 40, flow=True, shoulders=FAKIE_SHOULDERS)
