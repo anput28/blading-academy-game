@@ -70,7 +70,7 @@ Lo script scrive anche `angelo-stilizzato.blend`, con i pezzi separati. Su quel 
 blender -b assets-src/characters/angelo/angelo-stilizzato.blend --python scripts/blender/controlla_vestiti.py
 ```
 
-**Controllo dei personaggi:** `npm run assets` rifiuta un personaggio a cui mancano le ossa del corpo inerte o un'animazione usata dal gioco, oppure che supera 40.000 triangoli o 2 MB. Nico, di prima di questi limiti, non passa: il suo file pubblicato resta com'è e si toglie con il ticket #7.
+**Controllo dei personaggi:** `npm run assets` rifiuta un personaggio a cui mancano le ossa del corpo inerte o un'animazione usata dal gioco, oppure che supera 40.000 triangoli o 2 MB.
 
 Il gioco parte sul Tombstoned Skatepark ([ADR 0008](docs/adr/0008-scena-tombstoned.md)); lo skatepark di prova si apre aggiungendo `?luogo=test-park` all'indirizzo. `?personaggio=capsula` mette la capsula di prova al posto del personaggio.
 

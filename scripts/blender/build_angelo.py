@@ -184,8 +184,8 @@ def build_sweatshirt(human, B, bone_names):
     def level(profile, center_y):
         return [ellipse(V((0, y + center_y + dy, z)), rx, ry, 40, power) for z, rx, ry, dy, power in profile]
     ribs = COLORS["costine"]
-    hem_rings = level([(hem + 0.030, 0.182, 0.148, 0, 2.3), (hem + 0.012, 0.190, 0.154, 0, 2.3), (hem - 0.028, 0.187, 0.151, 0, 2.3),
-                       (hem - 0.032, 0.179, 0.143, 0, 2.3), (hem + 0.0, 0.172, 0.136, 0, 2.3)], 0.012)
+    hem_rings = level([(hem + 0.030, 0.184, 0.149, 0, 2.3), (hem + 0.012, 0.194, 0.156, 0, 2.3), (hem - 0.028, 0.193, 0.155, 0, 2.3),
+                       (hem - 0.032, 0.185, 0.147, 0, 2.3), (hem + 0.0, 0.172, 0.136, 0, 2.3)], 0.012)
     z = neck.z
     collar_rings = level([(z - 0.060, 0.090, 0.080, -0.002, 2), (z - 0.018, 0.093, 0.086, 0.0, 2), (z + 0.006, 0.079, 0.074, 0.004, 2),
                           (z + 0.005, 0.071, 0.067, 0.004, 2), (z - 0.022, 0.070, 0.066, 0.0, 2)], 0.008)
@@ -197,13 +197,13 @@ def build_jeans(human, B, bone_names):
     """Jeans larghi e dritti, cavallo basso, che si accumulano sopra il pattino."""
     hip = B["thigh_l"][0]
     volumes = [N.loft([ellipse(V((0, hip.y + dy, hip.z + dz)), a, b) for dz, a, b, dy in (
-        (0.05, 0.125, 0.100, 0.004), (0.0, 0.148, 0.116, 0.004), (-0.10, 0.168, 0.126, 0.004), (-0.195, 0.150, 0.108, 0.002))], True, True)]
+        (0.05, 0.125, 0.100, 0.004), (0.0, 0.142, 0.112, 0.004), (-0.10, 0.158, 0.120, 0.004), (-0.195, 0.150, 0.108, 0.002))], True, True)]
     for s, sx in (("l", 1), ("r", -1)):
         h, k, a = B[f"thigh_{s}"][0], B[f"calf_{s}"][0], B[f"foot_{s}"][0]
         out = V((0.008 * sx, 0, 0))
         points = [h + V((-0.018 * sx, 0, -0.01)), h.lerp(k, 0.16) + V((-0.012 * sx, 0, 0)), h.lerp(k, 0.4) + out, h.lerp(k, 0.75) + out, k + out + V((0, -0.003, -0.02)), k.lerp(a, 0.4) + out]
         points += [V((a.x + 0.004 * sx, a.y + 0.010, z)) for z in (0.385, 0.340, 0.305, 0.258, 0.220)]
-        rings = N.tube_rings(points, [0.088, 0.092, 0.097, 0.095, 0.093, 0.093, 0.099, 0.111, 0.097, 0.111, 0.101], 24)
+        rings = N.tube_rings(points, [0.078, 0.086, 0.096, 0.095, 0.093, 0.093, 0.099, 0.111, 0.097, 0.111, 0.101], 24)
         for ring, tilt in zip(rings[-3:], (0.10, 0.25, 0.32)):  # davanti si ferma sui lacci, dietro scende sul tallone
             for p in ring:
                 p.z -= (p.y - a.y - 0.010) * tilt
@@ -217,13 +217,16 @@ def build_jeans(human, B, bone_names):
             return bone[:-1] + (side if abs(co.x) > 0.02 else bone[-1])
         return bone if bone in ("pelvis", "spine_01") else ("pelvis" if bone in bone_names else None)
 
-    def resting_hem(co, bones):
-        """Il fondo si appoggia sul pattino: quando la caviglia si piega, lo segue a metà."""
-        share = 0.5 * (1 - N.smoothstep(0.22, 0.33, co.z))
-        out = {k: w * (1 - share) for k, w in bones.items()}
-        out["foot_l" if co.x > 0 else "foot_r"] = share
+    def follow_ends(co, bones):
+        """Il fondo si appoggia sul pattino e segue a metà la caviglia; in vita, sotto la felpa, segue soprattutto il bacino, come
+        l'orlo: se seguisse le cosce, piegandole lo bucherebbe sui fianchi."""
+        ankle = 0.5 * (1 - N.smoothstep(0.22, 0.33, co.z))
+        waist = 0.7 * N.smoothstep(hip.z - 0.20, hip.z - 0.04, co.z)
+        out = {k: w * (1 - ankle) * (1 - waist) for k, w in bones.items()}
+        out["foot_l" if co.x > 0 else "foot_r"] = ankle
+        out["pelvis"] = out.get("pelvis", 0) + waist
         return out
-    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, resting_hem, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.45, hip.z - 0.22, z)), smooth=7)]
+    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, follow_ends, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.45, hip.z - 0.22, z)), smooth=7)]
 
 
 def main():

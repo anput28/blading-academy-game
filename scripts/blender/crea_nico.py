@@ -1,5 +1,8 @@
 """Nico, personaggio di prova realistico: skater con maglia, jeans e pattini aggressive.
 
+Nico non è più nel gioco: questo script resta perché corpo comune, scheletro e strumenti di Angelo
+(build_angelo.py, personaggio.py) vengono da qui.
+
 Prova fuori dalla procedura dell'ADR 0013, senza riferimenti dell'utente:
 - corpo, viso, pelle, occhi, sopracciglia, ciglia e capelli dal modello umano di MPFB
   (asset MakeHuman, CC0), rimesso in una posa di riposo pulita e alzato sui pattini;
