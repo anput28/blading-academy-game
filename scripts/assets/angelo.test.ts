@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLIPS, type ClipName } from "../../src/view/characterAnimation.ts";
-import { type Frame, framesOf, shoulderTwist } from "./clipSampler.ts";
+import { type Frame, framesOf, gazeAngles, shoulderTwist } from "./clipSampler.ts";
 import { createIO } from "./io.ts";
 import { fileSizeError, validateDocument } from "./validate.ts";
 
@@ -27,6 +27,17 @@ describe("Angelo pubblicato", () => {
     const twists = framesOf(published, clip).map(shoulderTwist);
     expect(Math.min(...twists)).toBeGreaterThanOrEqual(50);
     expect(Math.max(...twists)).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("Angelo pubblicato, sguardo in fakie", () => {
+  it.each(CLIPS.filter((clip) => clip.includes("fakie")))("%s: guarda oltre la spalla sinistra, dove va, e non in alto", (clip) => {
+    for (const { turn, up } of framesOf(published, clip).map(gazeAngles)) {
+      expect(turn).toBeGreaterThan(112);
+      expect(turn).toBeLessThan(130);
+      expect(up).toBeGreaterThan(-5);
+      expect(up).toBeLessThan(27);
+    }
   });
 });
 

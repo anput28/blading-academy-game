@@ -177,6 +177,25 @@ def turn_shoulders(arm, pose, angle):
     return out
 
 
+FAKIE_GAZE = (122.0, 12.0)  # in fakie, nel salto: sguardo girato a sinistra e in su (gradi), come quando scorre e frena
+NECK_SHARE = 0.45  # quanta parte della rotazione fa il collo; il resto la testa
+
+
+def aim_head(arm, pose, gaze):
+    """La stessa posa con collo e testa girati perché il viso, dritto, guardi verso `gaze`, qualunque sia la posizione del busto."""
+    turn, up = gaze
+    torso = Quaternion()
+    for name in ("hips", "spine", "chest"):
+        for _, share in BONE_MAP[name]:
+            torso = torso @ to_quat(*(r * share for r in _split(pose.get(name, (0, 0, 0)))[0]))
+    whole = torso.inverted() @ to_quat(0, 0, turn) @ to_quat(-up, 0, 0)
+    neck = Quaternion().slerp(whole, NECK_SHARE)
+    out = dict(pose)
+    for name, q in (("neck", neck), ("head", neck.inverted() @ whole)):
+        out[name] = tuple(math.degrees(a) for a in q.to_euler("XYZ"))
+    return out
+
+
 def action_fcurves(act):
     for layer in act.layers:
         for strip in layer.strips:
@@ -298,11 +317,12 @@ def follow_through(keys, period, step=2):
     return dense
 
 
-def make_action(arm, name, keys, period=0, flow=False, shoulders=None):
+def make_action(arm, name, keys, period=0, flow=False, shoulders=None, gaze=None):
     """keys: lista di (frame, posa). Con period > 0 è un ciclo: al frame period torna la prima posa.
 
     flow: il movimento attraversa le pose chiave senza fermarsi (flowing); è il modo delle animazioni rifinite.
     shoulders: angolo delle spalle rispetto ai fianchi, tenuto per tutta l'animazione (turn_shoulders).
+    gaze: dove guarda, tenuto per tutta l'animazione (aim_head).
     """
     loop = period > 0
     act = bpy.data.actions.new(name)
@@ -313,6 +333,8 @@ def make_action(arm, name, keys, period=0, flow=False, shoulders=None):
     keys = follow_through(keys, period, step=1 if flow else 2)
     if shoulders is not None:
         keys = [(f, turn_shoulders(arm, pose, shoulders)) for f, pose in keys]
+    if gaze is not None:
+        keys = [(f, aim_head(arm, pose, gaze)) for f, pose in keys]
     if loop:
         keys = list(keys) + [(period, keys[0][1])]
     for frame, pose in keys:

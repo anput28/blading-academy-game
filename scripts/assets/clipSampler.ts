@@ -8,6 +8,8 @@ type Side = "l" | "r";
 export interface Frame {
   /** Posizione di un osso (m). */
   bone(name: string): Vec3;
+  /** Dove punta il viso, come direzione. */
+  gaze(): Vec3;
   /** Il punto più basso di un pattino (m). */
   skate(side: Side): Vec3;
 }
@@ -19,6 +21,8 @@ export function framesOf(doc: Document, clip: string): Frame[] {
   const channels = animation.listChannels();
   const count = Math.max(...channels.map((c) => c.getSampler()!.getInput()!.getCount()));
   const joints = doc.getRoot().listSkins()[0].listJoints();
+  const head = joints.findIndex((joint) => joint.getName() === "head");
+  const headInverse: number[] = doc.getRoot().listSkins()[0].getInverseBindMatrices()!.getElement(head, []);
   const skates = { l: skatePoints(doc, "l"), r: skatePoints(doc, "r") };
   return Array.from({ length: count }, (_, i) => {
     for (const channel of channels) {
@@ -32,6 +36,11 @@ export function framesOf(doc: Document, clip: string): Frame[] {
     const matrices = new Map(joints.map((joint) => [joint.getName(), joint.getWorldMatrix()]));
     return {
       bone: (name) => transform(matrices.get(name)!, [0, 0, 0]),
+      gaze: () => {
+        // a riposo il viso guarda avanti (Z)
+        const [from, to] = [[0, 0, 0], [0, 0, 1]].map((p) => transform(matrices.get("head")!, transform(headInverse, p as Vec3)));
+        return to.map((x, i) => x - from[i]) as Vec3;
+      },
       skate: (side) => {
         const matrix = matrices.get(`foot_${side}`)!;
         return skates[side].map((p) => transform(matrix, p)).reduce((low, p) => (p[1] < low[1] ? p : low));
@@ -46,6 +55,12 @@ export function shoulderTwist(frame: Frame): number {
   const shoulders = heading(frame.bone("upperarm_l"), frame.bone("upperarm_r"));
   const hips = heading(frame.bone("thigh_l"), frame.bone("thigh_r"));
   return ((shoulders - hips) * 180) / Math.PI;
+}
+
+/** Lo sguardo in gradi: quanto è girato a sinistra (180 = all'indietro) e quanto punta in alto. */
+export function gazeAngles(frame: Frame): { turn: number; up: number } {
+  const [x, y, z] = frame.gaze();
+  return { turn: (Math.atan2(x, z) * 180) / Math.PI, up: (Math.asin(y / Math.hypot(x, y, z)) * 180) / Math.PI };
 }
 
 /** I vertici del pattino, nello spazio dell'osso del piede a cui sono fissati. */

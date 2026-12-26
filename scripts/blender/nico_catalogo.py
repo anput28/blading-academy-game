@@ -8,7 +8,7 @@ passando le pose che ha già definito.
 
 import math
 
-from nico_pose import FAKIE_SHOULDERS, feet, make_action, merge, mirror_pose
+from nico_pose import FAKIE_GAZE, FAKIE_SHOULDERS, feet, make_action, merge, mirror_pose
 
 
 def arms(l, r):
@@ -221,17 +221,18 @@ def build(arm, ns):
 
     def charge_fakie(c):  # con il busto girato il braccio destro sta davanti alle cosce: resta largo
         return merge(charge(c), arms((20 + 4 * c, 20, 6, -34), (20 + 4 * c, -32, 6, -34)))
-    make_action(arm, "jump_charge_fakie", fakie_keys([(0, charge_fakie(0)), (20, charge_fakie(1))]), 40, flow=True, shoulders=FAKIE_SHOULDERS)
-    make_action(arm, "jump_takeoff_fakie", fakie_keys([(0, charge_fakie(0)), *takeoff[1:]]), flow=True, shoulders=FAKIE_SHOULDERS)
+    looking_back = {"shoulders": FAKIE_SHOULDERS, "gaze": FAKIE_GAZE}
+    make_action(arm, "jump_charge_fakie", fakie_keys([(0, charge_fakie(0)), (20, charge_fakie(1))]), 40, flow=True, **looking_back)
+    make_action(arm, "jump_takeoff_fakie", fakie_keys([(0, charge_fakie(0)), *takeoff[1:]]), flow=True, **looking_back)
     make_action(arm, "air_fakie", fakie_keys([(0, air_pose(0)), (20, air_pose(1)), (40, air_pose(0)), (60, air_pose(-1))]), 80,
-                flow=True, shoulders=FAKIE_SHOULDERS)
+                flow=True, **looking_back)
 
     def right_arm_out(pose, angle):  # anche qui davanti alle cosce
         return add(pose, {"upper_arm.R": (0, angle, 0)})
     landed_fakie = right_arm_out(fakie(landed), 42)
-    make_action(arm, "land_impact_fakie", impact(fakie(land_hit), landed_fakie), flow=True, shoulders=FAKIE_SHOULDERS)
+    make_action(arm, "land_impact_fakie", impact(fakie(land_hit), landed_fakie), flow=True, **looking_back)
     make_action(arm, "land_recover_fakie", recover(landed_fakie, right_arm_out(fakie(ns["land2"]), 24), ns["glide_fakie_pose"](0)), flow=True,
-                shoulders=FAKIE_SHOULDERS)
+                **looking_back)
     make_action(arm, "land_sloppy_fakie", [(0, fakie(land_hit)), (6, fakie(sl1)), (14, fakie(sl2)), (22, fakie(sl3)),
                                            (36, fakie(glide0))], shoulders=FAKIE_SHOULDERS)
 
