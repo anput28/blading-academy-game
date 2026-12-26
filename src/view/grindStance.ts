@@ -3,7 +3,7 @@ import type { PreparedRail } from "../sim/grind/rails";
 import type { CollisionWorld } from "../sim/skater/collisionWorld";
 import type { ObstacleSide } from "./characterAnimation";
 
-/** Dove i due pattini toccano lo spigolo nel Soul, lungo la marcia e rispetto all'origine del personaggio (m; nico_pose.py). */
+/** Dove i due pattini toccano lo spigolo nel Soul, nel verso in cui è girato e rispetto all'origine del personaggio (m; nico_pose.py). */
 const BACK_CONTACT = -0.06;
 const FRONT_CONTACT = 0.57;
 
@@ -11,12 +11,12 @@ const FRONT_CONTACT = 0.57;
 const PROBE = { aside: 0.12, radius: 0.02, from: 0.08, to: -0.01 };
 
 /**
- * Origine e direzione del personaggio con tutti e due i pattini sulla curva: dove la pendenza cambia, il pattino davanti
+ * Origine e direzione del personaggio, girato nel verso `facing` della curva, con tutti e due i pattini sulla curva: dove la pendenza cambia, il pattino davanti
  * è già sul tratto seguente. Oltre la fine la curva continua dritta.
  */
-export function stanceOnRail(rail: PreparedRail, s: number, direction: 1 | -1): { position: Vector3; ahead: Vector3 } {
+export function stanceOnRail(rail: PreparedRail, s: number, facing: 1 | -1): { position: Vector3; ahead: Vector3 } {
   const at = (offset: number) => {
-    const wanted = s + offset * direction;
+    const wanted = s + offset * facing;
     const { point, tangent } = rail.at(wanted);
     const beyond = rail.closed ? 0 : wanted - Math.min(Math.max(wanted, 0), rail.length);
     return point.add(tangent.scale(beyond));
@@ -37,7 +37,7 @@ export function restOnTube(rail: PreparedRail, right: Vector3, up: Vector3, obst
   return up.scale(COPING_REST.up).add(right.scale(obstacle === "right" ? -COPING_REST.outward : COPING_REST.outward));
 }
 
-/** Da che parte della marcia c'è il piano dell'ostacolo. */
+/** Da che parte del corpo c'è il piano dell'ostacolo. */
 export function obstacleSide(world: CollisionWorld, edge: Vector3, right: Vector3, up: Vector3): ObstacleSide {
   const solid = (side: number) => {
     const beside = edge.add(right.scale(side * PROBE.aside));

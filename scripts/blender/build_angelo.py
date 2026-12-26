@@ -33,7 +33,7 @@ HEAD_SCALE = 1.14
 # le animazioni che il gioco usa (CLIPS in src/view/characterAnimation.ts): se ne manca una, `npm run assets` la segnala
 CLIPS = {"idle", "glide_slow", "glide_fast", "glide_fakie", "push", "push_fakie", "brake", "brake_fakie", "jump_charge",
          "jump_charge_fakie", "jump_takeoff", "jump_takeoff_fakie", "air", "air_fakie", "land_impact", "land_impact_fakie",
-         "land_recover", "land_recover_fakie", "soul", "soul_mirror"}
+         "land_recover", "land_recover_fakie", "soul", "soul_fakie", "soul_mirror", "soul_mirror_fakie"}
 
 # gradi di apertura delle braccia (sinistra, destra), dove le maniche entrerebbero nelle cosce (controlla_vestiti.py)
 OPEN_ARMS = {"push": (17, 17), "land_impact": (13, 13), "land_recover": (13, 13)}

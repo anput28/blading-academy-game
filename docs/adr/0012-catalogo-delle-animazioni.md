@@ -9,7 +9,7 @@
 L'obiettivo del prototipo sono **movimenti realistici da skater**, non le animazioni essenziali dei giochi di vent'anni fa. Angelo ha stilato la lista dei movimenti; dopo le domande di dettaglio e le proposte accettate, questo ADR la fissa e indica quali animazioni chiedono comportamenti nuovi nella simulazione.
 
 Come si producono le animazioni, comuni a tutti i personaggi, lo dice l'ADR 0013. Regole valide per tutto il catalogo:
-- piede sinistro avanti;
+- piede sinistro avanti (eccezione sui grind con l'ostacolo alla sinistra del corpo: ADR 0015, "Soul allo specchio");
 - animazioni sul posto (lo spostamento lo dà la simulazione);
 - pattini a terra fissati con l'IK;
 - fusioni nel gioco con i pesi.

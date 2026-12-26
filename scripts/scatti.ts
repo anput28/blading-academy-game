@@ -189,6 +189,7 @@ const SEQUENCES: Sequence[] = (() => {
     { name: "ravvicinati", at: start(4), phases: hops, from: 0.35, every: 0.15 },
     { name: "soul", at: onLedge(14.95, 1), phases: soul, from: 0.08, every: 0.06 },
     { name: "soul-fakie", at: onLedge(14.95, -1), phases: soul, from: 0.08, every: 0.06, fakie: true },
+    { name: "soul-fakie-sinistra", at: onLedge(14.15, -1), phases: soul, from: 0.08, every: 0.06, fakie: true },
     { name: "soul-sinistra", at: onLedge(14.15, 1), phases: soul, from: 0.08, every: 0.06 },
     { name: "soul-coping", at: `${place(9, 2.85, -11, 0, 1, 4)} game.skater.state = "airborne";`, phases: soul, from: 0.08, every: 0.09 },
     { name: "soul-uscita", at: onLedge(14.95, 1), phases: soul, from: 1.0, every: 0.06 },
@@ -427,7 +428,7 @@ async function skatePoints(page: Page): Promise<number[][]> {
     const node = game.scene.getTransformNodeByName(bone); node.computeWorldMatrix(true); return node.getAbsolutePosition().subtract(game.skater.feet).asArray(); })`)) as number[][];
 }
 
-/** Un foglio per grind: la posa da più lati su ledge e rail (prime quattro righe), la posa allo specchio, poi l'inclinazione arrivando in avanti e in fakie. */
+/** Un foglio per grind: la posa da più lati su ledge e rail (prime quattro righe), la posa allo specchio, le due in fakie, poi l'inclinazione arrivando in avanti e in fakie. */
 async function grindSheets(page: Page): Promise<void> {
   const [width, height, columns] = [480, 520, GRIND_VIEWS.length / 2];
   const crop = { left: 490, top: 30, width: 942, height: 1020 };
@@ -444,9 +445,14 @@ async function grindSheets(page: Page): Promise<void> {
         await add(view, false, (i % columns) * width, (row * 2 + Math.floor(i / columns)) * height);
       }
     }
-    await startGrind(page, keys, "ledge", false, 0, "left"); // l'altro spigolo: la posa allo specchio
-    for (const [i, view] of GRIND_VIEWS.slice(0, columns).entries()) await add({ ...view, angle: -view.angle }, false, i * width, 4 * height);
-    const leansTop = 5 * height;
+    const others = [{ fakie: false, obstacle: "left" }, { fakie: true, obstacle: "right" }, { fakie: true, obstacle: "left" }] as const;
+    for (const [row, { fakie, obstacle }] of others.entries()) {
+      await startGrind(page, keys, "ledge", fakie, 0, obstacle);
+      for (const [i, view] of GRIND_VIEWS.slice(0, columns).entries()) {
+        await add({ ...view, angle: obstacle === "left" ? -view.angle : view.angle }, fakie, i * width, (4 + row) * height);
+      }
+    }
+    const leansTop = (4 + others.length) * height;
     let moved = 0;
     const small = (columns * width) / GRIND_LEANS.length;
     const smallHeight = Math.round((small * height) / width);

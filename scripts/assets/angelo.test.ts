@@ -11,6 +11,9 @@ import { fileSizeError, validateDocument } from "./validate.ts";
 const FILE = path.resolve(import.meta.dirname, "../../public/assets/characters/angelo/angelo.glb");
 const published = await (await createIO()).read(FILE);
 
+/** Le animazioni in fakie a terra e in aria; quelle sui grind hanno i loro controlli. */
+const FAKIE_CLIPS = CLIPS.filter((clip) => clip.includes("fakie") && !clip.startsWith("soul"));
+
 describe("Angelo pubblicato", () => {
   it("supera il controllo dei personaggi", () => {
     expect(validateDocument(published, "character").errors).toEqual([]);
@@ -24,7 +27,7 @@ describe("Angelo pubblicato", () => {
     expect(primitives.every((primitive) => primitive.getAttribute("COLOR_0") !== null)).toBe(true);
   });
 
-  it.each(CLIPS.filter((clip) => clip.includes("fakie")))("%s: spalle girate a sinistra di 50-60 gradi rispetto ai fianchi", (clip) => {
+  it.each(FAKIE_CLIPS)("%s: spalle girate a sinistra di 50-60 gradi rispetto ai fianchi", (clip) => {
     const twists = framesOf(published, clip).map(shoulderTwist);
     expect(Math.min(...twists)).toBeGreaterThanOrEqual(50);
     expect(Math.max(...twists)).toBeLessThanOrEqual(60);
@@ -32,7 +35,7 @@ describe("Angelo pubblicato", () => {
 });
 
 describe("Angelo pubblicato, sguardo in fakie", () => {
-  it.each(CLIPS.filter((clip) => clip.includes("fakie")))("%s: guarda oltre la spalla sinistra, dove va, e non in alto", (clip) => {
+  it.each(FAKIE_CLIPS)("%s: guarda oltre la spalla sinistra, dove va, e non in alto", (clip) => {
     for (const { turn, up } of framesOf(published, clip).map(gazeAngles)) {
       expect(turn).toBeGreaterThan(112);
       expect(turn).toBeLessThan(130);
@@ -140,11 +143,13 @@ describe("Angelo pubblicato, gambe", () => {
 
 const RAIL_RADIUS = 0.025; // il rail del park di prova: un tubo di 5 cm
 
-// L'origine è sullo spigolo e si va in avanti (Z): nel Soul l'ostacolo è a destra, in quello allo specchio a sinistra.
+// L'origine è sullo spigolo e il corpo è girato in avanti (Z), dove va; in fakie va all'indietro. Nel Soul l'ostacolo è a destra, in quello allo specchio a sinistra.
 describe.each([
-  { clip: "soul", obstacle: -1, back: "r", front: "l" },
-  { clip: "soul_mirror", obstacle: 1, back: "l", front: "r" },
-] as const)("Angelo pubblicato, $clip", ({ clip, obstacle, back, front }) => {
+  { clip: "soul", obstacle: -1, back: "r", front: "l", fakie: false },
+  { clip: "soul_fakie", obstacle: -1, back: "r", front: "l", fakie: true },
+  { clip: "soul_mirror", obstacle: 1, back: "l", front: "r", fakie: false },
+  { clip: "soul_mirror_fakie", obstacle: 1, back: "l", front: "r", fakie: true },
+] as const)("Angelo pubblicato, $clip", ({ clip, obstacle, back, front, fakie }) => {
   const frames = framesOf(published, clip);
   /** Distanza di un punto dall'ostacolo, negativa se è dentro. */
   const obstacles = {
@@ -188,11 +193,19 @@ describe.each([
     }
   });
 
-  it("guarda avanti, dove va", () => {
+  it("guarda dove va: avanti, o in fakie oltre la spalla dalla parte dell'ostacolo", () => {
     for (const { turn, up } of frames.map(gazeAngles)) {
-      expect(Math.abs(turn)).toBeLessThan(10);
+      const wanted = fakie ? 122 * obstacle : 0;
+      expect(Math.abs(turn - wanted)).toBeLessThan(10);
       expect(up).toBeGreaterThan(-20);
       expect(up).toBeLessThan(0);
+    }
+  });
+
+  it.runIf(fakie)("in fakie le spalle sono girate verso l'ostacolo di 50-60 gradi rispetto ai fianchi", () => {
+    for (const twist of frames.map(shoulderTwist)) {
+      expect(twist * obstacle).toBeGreaterThanOrEqual(50);
+      expect(twist * obstacle).toBeLessThanOrEqual(60);
     }
   });
 

@@ -189,6 +189,7 @@ def turn_shoulders(arm, pose, angle):
 
 FAKIE_GAZE = (122.0, 12.0)  # in fakie, nel salto: sguardo girato a sinistra e in su (gradi), come quando scorre e frena
 SOUL_GAZE = (0.0, -12.0)  # nel Soul: avanti lungo lo spigolo, un po' in basso
+SOUL_FAKIE_GAZE = (122.0, -12.0)  # nel Soul in fakie: dove va, oltre la spalla dalla parte dell'ostacolo (qui a sinistra)
 NECK_SHARE = 0.45  # quanta parte della rotazione fa il collo; il resto la testa
 
 
@@ -601,7 +602,13 @@ def build_animations(arm):
     soul_keys = [(f, soul_pose(math.sin(math.pi * f / 40), math.sin(math.pi * f / 40 - 0.8))) for f in range(0, 80, 5)]
     make_action(arm, "soul", soul_keys, 80, flow=True, gaze=SOUL_GAZE)
     # con l'ostacolo a sinistra il telaio del destro ci entrerebbe: lo stesso Soul allo specchio, sul pattino sinistro
-    make_action(arm, "soul_mirror", [(f, mirror_pose(p)) for f, p in soul_keys], 80, flow=True, gaze=SOUL_GAZE)
+    soul_mirror_keys = [(f, mirror_pose(p)) for f, p in soul_keys]
+    make_action(arm, "soul_mirror", soul_mirror_keys, 80, flow=True, gaze=SOUL_GAZE)
+    # in fakie i pattini sono gli stessi e si scivola verso +Y: il corpo non gira, e il busto si apre verso l'ostacolo,
+    # dove anche e spalle sono già girate, finché lo sguardo arriva dove si va
+    turn, up = SOUL_FAKIE_GAZE
+    make_action(arm, "soul_fakie", soul_keys, 80, flow=True, shoulders=-FAKIE_SHOULDERS, gaze=(-turn, up))
+    make_action(arm, "soul_mirror_fakie", soul_mirror_keys, 80, flow=True, shoulders=FAKIE_SHOULDERS, gaze=(turn, up))
 
     # bail: in avanti sulle ginocchia, mani a terra (resta nella posa finale)
     b0 = merge(base, {"hips": {"loc": (0, 0, -0.12)}, "spine": (20, 0, 0)})

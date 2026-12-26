@@ -45,7 +45,8 @@ describe("animazioni del personaggio", () => {
     expect(chooseClips({ ...base, state: "airborne", fakie: true }).weights).toEqual({ air_fakie: 1 });
     expect(chooseClips({ ...base, state: "grinding" }).weights).toEqual({ soul: 1 });
     expect(chooseClips({ ...base, state: "grinding", obstacle: "left" }).weights).toEqual({ soul_mirror: 1 });
-    expect(chooseClips({ ...base, state: "grinding", fakie: true }).weights).toEqual({ soul: 1 });
+    expect(chooseClips({ ...base, state: "grinding", fakie: true }).weights).toEqual({ soul_fakie: 1 });
+    expect(chooseClips({ ...base, state: "grinding", fakie: true, obstacle: "left" }).weights).toEqual({ soul_mirror_fakie: 1 });
     expect(chooseClips({ ...base, state: "bailing" }).weights).toEqual({});
     expect(chooseClips({ ...base, speed: 4, sinceLanding: 0.1 }).weights).toEqual({ land_impact: 1 });
     expect(chooseClips({ ...base, speed: 4, sinceLanding: 0.3 }).weights).toEqual({ land_recover: 1 });

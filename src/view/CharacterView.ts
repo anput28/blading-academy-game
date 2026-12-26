@@ -21,7 +21,7 @@ const RAGDOLL_TUMBLE_MAX = 4; // rotazione massima (rad/s)
 /**
  * Lo skater con il suo personaggio (Angelo, scripts/blender/build_angelo.py): orientato come il
  * controller, con le animazioni scelte dallo stato della simulazione e fuse con i pesi.
- * In curva il corpo resta dritto; sul grind guarda dove va e pende secondo l'equilibrio, con i pattini fermi
+ * In curva il corpo resta dritto; sul grind resta nel verso di arrivo, avanti o fakie, e pende secondo l'equilibrio, con i pattini fermi
  * sull'ostacolo; cadendo diventa inerte.
  */
 export class CharacterView implements GameModule {
@@ -36,7 +36,7 @@ export class CharacterView implements GameModule {
   /** La curva su cui sta e da che parte ha l'ostacolo: si decide all'aggancio. */
   private grind: GrindContact | null = null;
   private obstacle: ObstacleSide = "right";
-  /** Quanto il corpo pende a destra della marcia (rad). */
+  /** Quanto il corpo pende alla propria destra (rad). */
   private lean = 0;
   /** Scarto dalla posizione e dall'orientamento giusti nel momento dell'aggancio o dell'uscita: si azzera in SETTLE_TIME. */
   private readonly settling = { time: Number.POSITIVE_INFINITY, shift: Vector3.Zero(), axis: Vector3.Up(), angle: 0 };
@@ -104,18 +104,18 @@ export class CharacterView implements GameModule {
     this.leanBody(grind, dt);
   }
 
-  /** Il personaggio sullo skater; nel grind guarda sempre dove va, anche se è arrivato in fakie. */
+  /** Il personaggio sullo skater; anche nel grind chi arriva in fakie resta in fakie: girarsi sarebbe un altro trick. */
   private placeRoot(grind: GrindContact | null, dt: number): void {
     const s = this.skater;
     const { position, ahead } = grind
-      ? stanceOnRail(grind.rail, grind.s, grind.speed >= 0 ? 1 : -1)
+      ? stanceOnRail(grind.rail, grind.s, grind.speed >= 0 !== s.fakie ? 1 : -1)
       : { position: s.feet, ahead: s.heading };
     const right = Vector3.Cross(s.up, ahead).normalize();
     const rotation = Quaternion.RotationQuaternionFromAxis(right, Vector3.Cross(ahead, right).normalize(), ahead);
     if (grind && grind !== this.grind) this.obstacle = obstacleSide(s.world, s.feet, right, s.up);
     if (grind) position.addInPlace(restOnTube(grind.rail, right, s.up, this.obstacle));
     if (grind !== this.grind) {
-      this.startSettling(position, rotation, grind !== null, dt);
+      this.startSettling(position, rotation, dt);
       this.grind = grind;
     }
     const { shift, axis, angle } = this.settling;
@@ -126,11 +126,8 @@ export class CharacterView implements GameModule {
     Quaternion.RotationAxis(axis, angle * left).multiplyToRef(rotation, this.root.rotationQuaternion!);
   }
 
-  /**
-   * La simulazione aggancia e lascia la curva in un istante: il corpo parte da dov'era e ci arriva piano. In fakie fa
-   * mezzo giro: verso sinistra, dove sta già guardando, e uscendo torna dalla stessa parte.
-   */
-  private startSettling(position: Vector3, rotation: Quaternion, entering: boolean, dt: number): void {
+  /** La simulazione aggancia e lascia la curva in un istante: il corpo parte da dov'era e ci arriva piano. */
+  private startSettling(position: Vector3, rotation: Quaternion, dt: number): void {
     const shift = this.root.position.add(this.skater.velocity.scale(dt)).subtract(position);
     if (shift.length() > SETTLE_MAX) {
       this.settling.time = Number.POSITIVE_INFINITY;
@@ -141,14 +138,12 @@ export class CharacterView implements GameModule {
     let angle = 2 * half;
     let axis = angle > 1e-3 ? new Vector3(turn.x, turn.y, turn.z).normalize() : Vector3.Up();
     if (angle > Math.PI) [angle, axis] = [2 * Math.PI - angle, axis.negate()];
-    const wrongWay = Vector3.Dot(axis, this.skater.up) > 0 !== entering;
-    if (angle > Math.PI * 0.9 && wrongWay) [angle, axis] = [2 * Math.PI - angle, axis.negate()];
     Object.assign(this.settling, { time: 0, shift, axis, angle });
   }
 
-  /** Equilibrio positivo = pende a destra della marcia. Pende il corpo, non i pattini: quelli restano appoggiati all'ostacolo. */
+  /** Equilibrio positivo = pende a destra della marcia, che in fakie è la sinistra del corpo. Pende il corpo, non i pattini: quelli restano appoggiati all'ostacolo. */
   private leanBody(grind: GrindContact | null, dt: number): void {
-    this.lean = grind ? grind.balance.value * GRIND_LEAN : this.lean * Math.exp(-dt / ANIMATION_TUNING.takeoffFade);
+    this.lean = grind ? grind.balance.value * GRIND_LEAN * (this.skater.fakie ? -1 : 1) : this.lean * Math.exp(-dt / ANIMATION_TUNING.takeoffFade);
     if (Math.abs(this.lean) > 1e-3) this.avatar.keepingFeet(() => (this.body.rotation.z = -this.lean));
   }
 
