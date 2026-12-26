@@ -179,22 +179,31 @@ def build(arm, ns):
     make_action(arm, "hop", [(0, glide0), (4, merge(crouch_pose(0), hips(0, 0.04, -0.22, 14))), (9, hop_up),
                              (14, merge(land1, hips(0, 0.03, -0.24, 14))), (24, glide0)])
 
-    # jump_charge: si accovaccia secondo la carica (fusione con le pose a terra)
-    make_action(arm, "jump_charge", [(0, crouch_pose(0)), (20, crouch_pose(1))], 40)
+    # Il salto: carica, stacco, volo (air in nico_pose.py), impatto e ritorno. Ogni animazione finisce nella posa in cui
+    # comincia la seguente, e ci resta il tempo che serve alle braccia, sempre in ritardo, per arrivarci.
+    # jump_charge: accosciato a fondo, busto avanti, braccia dietro pronte a slanciare (fusione secondo la carica)
+    def charge(c):
+        return merge(crouch_pose(0), hips(0, 0.07, -0.34 - 0.008 * c, 20), arms((20 + 4 * c, 24, 6, -34), (20 + 4 * c, 24, 6, -34)))
 
-    # jump_takeoff: estensione esplosiva, braccia che slanciano in alto, piedi che lasciano il suolo
-    take1 = merge(crouch_pose(0), hips(0, 0.03, -0.12, 10), back(14, 4, -10, -12),
-                  arms((-70, 10, -10, -40), (-68, 10, -10, -40)), feet(0.13, -0.03, -0.13, 0.03, 6, -6,
-                                                                       lrot=(18, 0, 6), rrot=(18, 0, -6)))
-    take2 = merge(take1, hips(0, 0.0, -0.02, 6), back(8, 2, -6, -8), arms((-100, -10, -10, -30), (-96, -10, -10, -34)),
-                  feet(0.13, -0.03, -0.13, 0.03, 6, -6, lz=0.24, rz=0.24, lrot=(12, 0, 6), rrot=(12, 0, -6)))
-    make_action(arm, "jump_takeoff", [(0, crouch_pose(1)), (4, take1), (8, take2), (14, air_pose(0))])
+    # jump_takeoff: le gambe si distendono di colpo e le braccia slanciano in avanti; le punte lasciano terra per ultime,
+    # poi le ginocchia si raccolgono
+    push_off = merge(crouch_pose(0), hips(0, 0.02, -0.10, 12), back(16, 6, -12, -14), arms((-26, 22, -4, -36), (-26, 22, -4, -36)),
+                     feet(0.13, -0.02, -0.13, 0.02, 6, -6, lz=0.195, rz=0.195, lrot=(8, 0, 6), rrot=(8, 0, -6)))
+    stretched = merge(crouch_pose(0), hips(0, 0.0, 0.035, 4), back(6, 2, -6, -8), arms((-74, 6, -8, -34), (-70, 8, -8, -38)),
+                      feet(0.125, 0.0, -0.125, 0.03, 6, -6, lz=0.245, rz=0.245, lrot=(20, 0, 6), rrot=(20, 0, -6)))
+    takeoff = [(0, charge(0)), (2, push_off), (6, stretched), (14, air_pose(0)), (20, air_pose(0))]
 
-    # land_impact / land_recover: l'impatto si piega a fondo, poi si torna alla posa
+    # land_impact / land_recover: i pattini toccano, le gambe assorbono fino in fondo, poi si torna alla posa di corsa
     land_hit = merge(air_pose(0), feet(0.13, -0.05, -0.13, 0.05, 8, -10), hips(0, 0, -0.1, 12))
-    landed = merge(land1, hips(0, 0.03, -0.39, 18))
-    make_action(arm, "land_impact", [(0, land_hit), (6, land1), (10, landed)])
-    make_action(arm, "land_recover", [(0, landed), (8, ns["land2"]), (20, glide0)])
+    landed = merge(land1, hips(0, 0.03, -0.38, 18))
+    impact = [(0, land_hit), (5, landed), (12, landed)]
+
+    def recover(end):
+        return [(0, landed), (6, ns["land2"]), (14, end)]
+    make_action(arm, "jump_charge", [(0, charge(0)), (20, charge(1))], 40, flow=True)
+    make_action(arm, "jump_takeoff", takeoff, flow=True)
+    make_action(arm, "land_impact", impact, flow=True)
+    make_action(arm, "land_recover", recover(glide0), flow=True)
 
     # land_sloppy: pattini storti all'atterraggio, sbilancio di lato, le braccia recuperano a mulinello
     sl1 = add(merge(land1, hips(-0.05, 0.02, -0.30, 14, -8, 10), arms((-40, -50, 10, -30), (-70, 30, -10, -60)),
@@ -205,15 +214,22 @@ def build(arm, ns):
     make_action(arm, "land_sloppy", [(0, land_hit), (6, sl1), (14, sl2), (22, sl3), (36, glide0)])
 
     # varianti in fakie: le stesse, con busto e testa oltre la spalla
-    make_action(arm, "jump_charge_fakie", [(0, fakie(crouch_pose(0))), (20, fakie(crouch_pose(1)))], 40, shoulders=FAKIE_SHOULDERS)
-    make_action(arm, "jump_takeoff_fakie", [(0, fakie(crouch_pose(1))), (4, fakie(take1)), (8, fakie(take2)),
-                                            (14, fakie(air_pose(0)))], shoulders=FAKIE_SHOULDERS)
-    make_action(arm, "air_fakie", [(0, fakie(air_pose(0))), (20, fakie(air_pose(1))), (40, fakie(air_pose(0))),
-                                   (60, fakie(air_pose(-1)))], 80, shoulders=FAKIE_SHOULDERS)
-    make_action(arm, "land_impact_fakie", [(0, fakie(land_hit)), (6, fakie(land1)),
-                                           (10, fakie(landed))], shoulders=FAKIE_SHOULDERS)
-    make_action(arm, "land_recover_fakie", [(0, fakie(landed)), (8, fakie(ns["land2"])),
-                                            (20, fakie(glide0))], shoulders=FAKIE_SHOULDERS)
+    def fakie_keys(keys):
+        return [(f, fakie(pose)) for f, pose in keys]
+
+    def charge_fakie(c):  # con il busto girato il braccio destro sta davanti alle cosce: resta largo
+        return merge(charge(c), arms((20 + 4 * c, 20, 6, -34), (20 + 4 * c, -32, 6, -34)))
+    make_action(arm, "jump_charge_fakie", fakie_keys([(0, charge_fakie(0)), (20, charge_fakie(1))]), 40, flow=True, shoulders=FAKIE_SHOULDERS)
+    make_action(arm, "jump_takeoff_fakie", fakie_keys([(0, charge_fakie(0)), *takeoff[1:]]), flow=True, shoulders=FAKIE_SHOULDERS)
+    make_action(arm, "air_fakie", fakie_keys([(0, air_pose(0)), (20, air_pose(1)), (40, air_pose(0)), (60, air_pose(-1))]), 80,
+                flow=True, shoulders=FAKIE_SHOULDERS)
+
+    def right_arm_out(pose, angle):  # anche qui davanti alle cosce
+        return add(pose, {"upper_arm.R": (0, angle, 0)})
+    landed_fakie = right_arm_out(fakie(landed), 42)
+    make_action(arm, "land_impact_fakie", [(0, fakie(land_hit)), (5, landed_fakie), (12, landed_fakie)], flow=True, shoulders=FAKIE_SHOULDERS)
+    make_action(arm, "land_recover_fakie", [(0, landed_fakie), (6, right_arm_out(fakie(ns["land2"]), 24)), (14, ns["glide_fakie_pose"](0))],
+                flow=True, shoulders=FAKIE_SHOULDERS)
     make_action(arm, "land_sloppy_fakie", [(0, fakie(land_hit)), (6, fakie(sl1)), (14, fakie(sl2)), (22, fakie(sl3)),
                                            (36, fakie(glide0))], shoulders=FAKIE_SHOULDERS)
 

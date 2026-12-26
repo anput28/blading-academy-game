@@ -165,7 +165,11 @@ const FRAMES = 9; // immagini per sequenza
 const SEQUENCES: Sequence[] = (() => {
   const start = (speed: number) => place(...SUN, 0.12, 1, speed);
   const startFakie = (speed: number) => place(...SUN, -0.12, -1, -speed); // stesso percorso, girato di spalle
-  const [push, back, free] = [["KeyW"], ["KeyS"], []];
+  const [push, back, free, jump] = [["KeyW"], ["KeyS"], [], ["Space"]];
+  // un salto caricato al massimo: stacca a 0,8 s e tocca terra a circa 1,65 s
+  const high = [{ hold: free, seconds: 0.3 }, { hold: jump, seconds: 0.5 }, { hold: free, seconds: 1.7 }];
+  const short = [{ hold: jump, seconds: 0.1 }, { hold: free, seconds: 0.5 }];
+  const hops = [{ hold: free, seconds: 0.3 }, ...short, ...short, ...short];
   return [
     { name: "fermo", at: start(0), phases: [{ hold: free, seconds: 9 }], from: 1, every: 7 / 8 },
     { name: "spinta", at: start(4), phases: [{ hold: push, seconds: 2.5 }], from: 0.7, every: 0.15 },
@@ -174,6 +178,12 @@ const SEQUENCES: Sequence[] = (() => {
     { name: "frenata-fakie", at: startFakie(6), phases: [{ hold: free, seconds: 0.5 }, { hold: push, seconds: 0.85 }], from: 0.45, every: 0.1, fakie: true },
     { name: "passaggi", at: start(0), phases: [{ hold: free, seconds: 0.5 }, { hold: push, seconds: 1.6 }, { hold: free, seconds: 0.6 }, { hold: back, seconds: 0.8 }, { hold: free, seconds: 1 }], from: 0.45, every: 0.4 },
     { name: "passaggi-fakie", at: startFakie(0), phases: [{ hold: free, seconds: 0.5 }, { hold: back, seconds: 1.6 }, { hold: free, seconds: 0.6 }, { hold: push, seconds: 0.8 }, { hold: free, seconds: 1 }], from: 0.45, every: 0.4, fakie: true },
+    { name: "salto", at: start(4), phases: high, from: 0.35, every: 0.1 },
+    { name: "salto-fakie", at: startFakie(4), phases: high, from: 0.35, every: 0.1, fakie: true },
+    { name: "atterraggio", at: start(4), phases: high, from: 1.6, every: 0.085 },
+    { name: "atterraggio-fakie", at: startFakie(4), phases: high, from: 1.6, every: 0.085, fakie: true },
+    { name: "ravvicinati", at: start(4), phases: hops, from: 0.35, every: 0.15 },
+    { name: "ravvicinati-fakie", at: startFakie(4), phases: hops, from: 0.35, every: 0.15, fakie: true },
   ];
 })();
 

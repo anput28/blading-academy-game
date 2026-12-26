@@ -65,13 +65,47 @@ describe.each<ClipName>(["idle", "push", "push_fakie", "brake", "brake_fakie"])(
   });
 });
 
-describe("Angelo pubblicato, gambe", () => {
-  /** Distanza tra anca e caviglia rispetto alla gamba tutta distesa. */
-  const extension = (frame: Frame, side: string) => {
-    const [hip, knee, ankle] = ["thigh", "calf", "foot"].map((bone) => frame.bone(`${bone}_${side}`));
-    return distance(hip, ankle) / (distance(hip, knee) + distance(knee, ankle));
-  };
+describe.each(["", "_fakie"])("Angelo pubblicato, salto%s", (stance) => {
+  const clip = (name: string) => framesOf(published, `${name}${stance}`);
+  const lowest = (frame: Frame) => Math.min(frame.skate("l")[1], frame.skate("r")[1]);
 
+  it.each(["jump_charge", "land_impact", "land_recover"])("%s: tutti e due i pattini a terra, senza affondare", (name) => {
+    for (const frame of clip(name)) {
+      expect(lowest(frame)).toBeGreaterThan(-0.004);
+      expect(Math.max(frame.skate("l")[1], frame.skate("r")[1])).toBeLessThan(0.004);
+    }
+  });
+
+  it("allo stacco le gambe si distendono, poi si raccolgono, senza mai affondare", () => {
+    const frames = clip("jump_takeoff");
+    const legs = frames.map((frame) => Math.min(extension(frame, "l"), extension(frame, "r")));
+    const stretched = legs.indexOf(Math.max(...legs));
+    expect(legs[stretched]).toBeGreaterThan(0.93);
+    expect(stretched).toBeGreaterThan(0);
+    expect(legs.at(-1)).toBeLessThan(0.75);
+    for (const frame of frames) expect(lowest(frame)).toBeGreaterThan(-0.004);
+  });
+
+  it("all'impatto il bacino scende fino in fondo, poi risale", () => {
+    const height = (frame: Frame) => frame.bone("pelvis")[1];
+    const [impact, back] = [clip("land_impact"), clip("land_recover")];
+    expect(height(impact[0]) - height(impact.at(-1)!)).toBeGreaterThan(0.2);
+    expect(height(back.at(-1)!) - height(back[0])).toBeGreaterThan(0.15);
+  });
+
+  it.each([
+    ["jump_charge", "jump_takeoff"],
+    ["jump_takeoff", "air"],
+    ["land_impact", "land_recover"],
+  ])("%s finisce nella posa in cui comincia %s", (before, after) => {
+    const [last, first] = [clip(before).at(-1)!, clip(after)[0]];
+    for (const bone of ["head", "pelvis", "hand_l", "hand_r", "foot_l", "foot_r"]) {
+      expect(distance(last.bone(bone), first.bone(bone)), bone).toBeLessThan(0.03);
+    }
+  });
+});
+
+describe("Angelo pubblicato, gambe", () => {
   it.each(["push", "push_fakie"])("%s: la gamba che spinge si distende", (clip) => {
     for (const side of ["l", "r"]) {
       expect(Math.max(...framesOf(published, clip).map((frame) => extension(frame, side)))).toBeGreaterThan(0.89);
@@ -91,6 +125,12 @@ describe("Angelo pubblicato, gambe", () => {
     }
   });
 });
+
+/** Distanza tra anca e caviglia rispetto alla gamba tutta distesa. */
+function extension(frame: Frame, side: string): number {
+  const [hip, knee, ankle] = ["thigh", "calf", "foot"].map((bone) => frame.bone(`${bone}_${side}`));
+  return distance(hip, ankle) / (distance(hip, knee) + distance(knee, ankle));
+}
 
 function step(from: Frame, to: Frame, bone: string): number[] {
   const [a, b] = [from.bone(bone), to.bone(bone)];

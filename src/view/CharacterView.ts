@@ -26,6 +26,7 @@ export class CharacterView implements GameModule {
   private readonly body: TransformNode;
   readonly mixer = new ClipMixer("idle");
   private readonly times = Object.fromEntries(CLIPS.map((c) => [c, 0])) as Record<ClipName, number>;
+  private sinceJump = Number.POSITIVE_INFINITY;
   private sinceLanding = Number.POSITIVE_INFINITY;
   private ragdoll: Ragdoll | null = null;
   /** Velocità dello skater all'ultimo fotogramma prima della caduta. */
@@ -42,10 +43,18 @@ export class CharacterView implements GameModule {
     this.body = new TransformNode("skater-body", scene);
     this.body.parent = this.root;
     avatar.root.parent = this.body;
+    events.on("skater:jump", () => {
+      this.sinceJump = 0;
+      // con due salti ravvicinati lo stacco di prima si vede ancora, fermo nella posa del volo: ripartire darebbe uno scatto
+      this.mixer.move("jump_takeoff", "air");
+      this.mixer.move("jump_takeoff_fakie", "air_fakie");
+      this.times.jump_takeoff = this.times.jump_takeoff_fakie = 0;
+    });
     events.on("skater:land", () => {
       this.sinceLanding = 0;
-      this.times.land_impact = 0;
-      this.times.land_recover = 0;
+      this.times.land_impact = this.times.land_impact_fakie = 0;
+      // il ritorno aspetta la fine dell'impatto, così comincia dalla sua prima posa
+      this.times.land_recover = this.times.land_recover_fakie = -ANIMATION_TUNING.landImpact;
     });
   }
 
@@ -99,6 +108,8 @@ export class CharacterView implements GameModule {
   private animate(dt: number): void {
     const s = this.skater;
     this.sinceLanding += dt;
+    // toccata terra o un rail il salto è finito: chi poi lascia un bordo non stacca di nuovo
+    this.sinceJump = s.state === "airborne" ? this.sinceJump + dt : Number.POSITIVE_INFINITY;
     const targets = chooseClips({
       state: s.state,
       fakie: s.fakie,
@@ -106,13 +117,13 @@ export class CharacterView implements GameModule {
       maxPushSpeed: s.tuning.movement.maxPushSpeed,
       drive: s.drive,
       jumpCharge: s.jumpChargeRatio,
+      sinceJump: this.sinceJump,
       sinceLanding: this.sinceLanding,
     });
     for (const clip of FROM_START) {
       if (targets.weights[clip] && this.mixer.weights[clip] < RESTART_WEIGHT) this.times[clip] = 0;
     }
-    const landing = this.sinceLanding < ANIMATION_TUNING.landHold;
-    this.mixer.update(dt, targets, landing ? ANIMATION_TUNING.landFade : ANIMATION_TUNING.fade);
+    this.mixer.update(dt, targets, this.fade());
     const entries = [];
     for (const clip of CLIPS) {
       const weight = this.mixer.weights[clip];
@@ -120,9 +131,15 @@ export class CharacterView implements GameModule {
       if (duration <= 0) continue;
       const t = this.times[clip] + dt * (targets.speeds[clip] ?? 1);
       this.times[clip] = ONE_SHOT.has(clip) ? Math.min(t, duration) : t % duration;
-      if (weight > MIN_WEIGHT) entries.push({ name: clip, weight, time: this.times[clip] });
+      if (weight > MIN_WEIGHT) entries.push({ name: clip, weight, time: Math.max(0, this.times[clip]) });
     }
     this.avatar.pose(entries);
+  }
+
+  private fade(): number {
+    if (this.sinceJump < ANIMATION_TUNING.takeoff) return ANIMATION_TUNING.takeoffFade;
+    const landing = this.skater.state === "rolling" && this.sinceLanding < ANIMATION_TUNING.landHold;
+    return landing ? ANIMATION_TUNING.landFade : ANIMATION_TUNING.fade;
   }
 
   /** Il corpo diventa inerte nella posa attuale, con lo slancio della corsa e un giro in avanti. */

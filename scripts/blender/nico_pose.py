@@ -535,7 +535,7 @@ def build_animations(arm):
             "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
         }, feet(0.13, -0.03, -0.13, 0.03, 6, -6, lz=0.44 + 0.02 * b, rz=0.42 + 0.02 * b,
                 lrot=(-10, 0, 6), rrot=(-10, 0, -6)), torso(6 * b, 0, 4 * b))
-    make_action(arm, "air", [(0, air_pose(0)), (20, air_pose(1)), (40, air_pose(0)), (60, air_pose(-1))], 80)
+    make_action(arm, "air", [(0, air_pose(0)), (20, air_pose(1)), (40, air_pose(0)), (60, air_pose(-1))], 80, flow=True)
 
     # land: impatto assorbito con le gambe, braccia buttate avanti e in fuori, poi si rialza
     land0 = merge(air_pose(0), feet(0.13, -0.05, -0.13, 0.05, 8, -10), {"hips": {"loc": (0, 0, -0.1), "rot": (12, 0, 0)}})

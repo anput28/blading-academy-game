@@ -8,6 +8,7 @@ const base: SkaterSnapshot = {
   maxPushSpeed: 8,
   drive: { kind: "none", amount: 0 },
   jumpCharge: 0,
+  sinceJump: Number.POSITIVE_INFINITY,
   sinceLanding: Number.POSITIVE_INFINITY,
 };
 
@@ -47,6 +48,38 @@ describe("animazioni del personaggio", () => {
     expect(chooseClips({ ...base, speed: 4, sinceLanding: 0.3 }).weights).toEqual({ land_recover: 1 });
   });
 
+  it.each([
+    { fakie: false, takeoff: "jump_takeoff", air: "air" },
+    { fakie: true, takeoff: "jump_takeoff_fakie", air: "air_fakie" },
+  ])("subito dopo un salto stacca, poi vola (fakie: $fakie)", ({ fakie, takeoff, air }) => {
+    const airborne = { ...base, state: "airborne", fakie } as const;
+    expect(chooseClips({ ...airborne, sinceJump: 0 }).weights).toEqual({ [takeoff]: 1 });
+    expect(chooseClips({ ...airborne, sinceJump: 0.1 }).weights).toEqual({ [takeoff]: 1 });
+    expect(chooseClips({ ...airborne, sinceJump: 0.5 }).weights).toEqual({ [air]: 1 });
+  });
+
+  it("chi lascia un bordo senza saltare va subito in volo", () => {
+    expect(chooseClips({ ...base, state: "airborne", sinceJump: Number.POSITIVE_INFINITY }).weights).toEqual({ air: 1 });
+    expect(chooseClips({ ...base, state: "airborne", fakie: true, sinceJump: Number.POSITIVE_INFINITY }).weights).toEqual({ air_fakie: 1 });
+  });
+
+  it("in fakie l'atterraggio ha le sue animazioni", () => {
+    const landed = { ...base, speed: 4, fakie: true };
+    expect(chooseClips({ ...landed, sinceLanding: 0.1 }).weights).toEqual({ land_impact_fakie: 1 });
+    expect(chooseClips({ ...landed, sinceLanding: 0.3 }).weights).toEqual({ land_recover_fakie: 1 });
+  });
+
+  it("caricando un altro salto appena atterrato, i pesi hanno sempre somma 1", () => {
+    for (const fakie of [false, true]) {
+      for (const sinceLanding of [0, 0.1, 0.3, 1]) {
+        for (const jumpCharge of [0, 0.3, 1]) {
+          const { weights } = chooseClips({ ...base, speed: 4, fakie, sinceLanding, jumpCharge });
+          expect(Object.values(weights).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
+        }
+      }
+    }
+  });
+
   it("il mixer sfuma e tiene la somma a 1", () => {
     const mixer = new ClipMixer("idle");
     mixer.update(0.05, { weights: { push: 1 }, speeds: {} }, 0.2);
@@ -56,6 +89,18 @@ describe("animazioni del personaggio", () => {
     expect(mixer.dominant).toBe("idle");
     for (let i = 0; i < 40; i++) mixer.update(0.05, { weights: { push: 1 }, speeds: {} }, 0.2);
     expect(mixer.dominant).toBe("push");
+  });
+
+  it("un'animazione che si vede ancora cede il suo peso a un'altra e può ripartire da zero", () => {
+    const mixer = new ClipMixer("jump_takeoff");
+    mixer.update(0.1, { weights: { air: 1 }, speeds: {} }, 0.2);
+    expect(mixer.weights.jump_takeoff).toBeGreaterThan(0.1);
+    mixer.move("jump_takeoff", "air");
+    expect(mixer.weights.jump_takeoff).toBe(0);
+    expect(mixer.weights.air).toBeCloseTo(1);
+    mixer.update(1 / 60, { weights: { jump_takeoff: 1 }, speeds: {} }, 0.2);
+    expect(mixer.weights.jump_takeoff).toBeLessThan(0.05);
+    expect(Object.values(mixer.weights).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
   });
 
   it("un passaggio parte piano invece che di colpo, e dura uguale a 30 e a 120 fps", () => {

@@ -19,16 +19,27 @@ export const CLIPS = [
   "brake_fakie",
   "jump_charge",
   "jump_charge_fakie",
+  "jump_takeoff",
+  "jump_takeoff_fakie",
   "air",
   "air_fakie",
   "land_impact",
+  "land_impact_fakie",
   "land_recover",
+  "land_recover_fakie",
   "soul",
 ] as const;
 export type ClipName = (typeof CLIPS)[number];
 
 /** Si eseguono una volta dall'inizio, e restano ferme sull'ultimo fotogramma. */
-export const ONE_SHOT: ReadonlySet<ClipName> = new Set(["land_impact", "land_recover"]);
+export const ONE_SHOT: ReadonlySet<ClipName> = new Set([
+  "jump_takeoff",
+  "jump_takeoff_fakie",
+  "land_impact",
+  "land_impact_fakie",
+  "land_recover",
+  "land_recover_fakie",
+]);
 
 /** Sotto questo peso un'animazione non si vede. */
 export const MIN_WEIGHT = 1e-3;
@@ -49,6 +60,8 @@ export interface SkaterSnapshot {
   drive: SkaterDrive;
   /** Carica del salto da 0 a 1. */
   jumpCharge: number;
+  /** Secondi dall'ultimo salto, infinito se è in aria senza aver saltato. */
+  sinceJump: number;
   /** Secondi dall'ultimo atterraggio riuscito. */
   sinceLanding: number;
 }
@@ -56,13 +69,17 @@ export interface SkaterSnapshot {
 export const ANIMATION_TUNING = {
   /** Tempo di sfumatura tra un'animazione e l'altra (s). */
   fade: 0.18,
+  /** Lo stesso allo stacco: le gambe si distendono in un attimo (s). */
+  takeoffFade: 0.1,
   /** Lo stesso all'atterraggio: l'impatto si deve vedere subito (s). */
-  landFade: 0.12,
+  landFade: 0.08,
   /** Sotto questa velocità sta fermo (m/s). */
   idleSpeed: 0.5,
   /** Velocità della spinta a bassa e ad alta velocità. */
   pushSlow: 0.8,
   pushFast: 1.35,
+  /** Quanto dura lo stacco prima di sfumare nel volo (s): meno del salto più basso, che dura mezzo secondo. */
+  takeoff: 0.28,
   /** Durata dell'impatto all'atterraggio, poi il ritorno alla posa (s). */
   landImpact: 0.15,
   /** Quanto dura l'atterraggio in tutto prima di sfumare (s). */
@@ -77,15 +94,18 @@ export interface ClipTargets {
 /** Sceglie le animazioni e i loro pesi (somma 1) dallo stato dello skater. */
 export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTargets {
   if (s.state === "bailing") return { weights: {}, speeds: {} };
-  if (s.state === "airborne") return { weights: { [s.fakie ? "air_fakie" : "air"]: 1 }, speeds: {} };
+  if (s.state === "airborne") {
+    const clip: ClipName = s.sinceJump < t.takeoff ? (s.fakie ? "jump_takeoff_fakie" : "jump_takeoff") : s.fakie ? "air_fakie" : "air";
+    return { weights: { [clip]: 1 }, speeds: {} };
+  }
   if (s.state === "grinding") return { weights: { soul: 1 }, speeds: {} };
 
   const weights: Partial<Record<ClipName, number>> = {};
   const speeds: Partial<Record<ClipName, number>> = {};
   if (s.sinceLanding < t.landImpact) {
-    weights.land_impact = 1;
+    weights[s.fakie ? "land_impact_fakie" : "land_impact"] = 1;
   } else if (s.sinceLanding < t.landHold) {
-    weights.land_recover = 1;
+    weights[s.fakie ? "land_recover_fakie" : "land_recover"] = 1;
   } else if (s.drive.kind === "push") {
     const clip: ClipName = s.fakie ? "push_fakie" : "push";
     const ratio = s.maxPushSpeed > 0 ? Math.min(1, s.speed / s.maxPushSpeed) : 1;
@@ -138,6 +158,14 @@ export class ClipMixer {
       total += this.weights[clip];
     }
     if (total > 0) for (const clip of CLIPS) this.weights[clip] /= total;
+  }
+
+  /** Passa tutto il peso di un'animazione a un'altra che in quel momento ha la stessa posa. */
+  move(from: ClipName, to: ClipName): void {
+    for (const values of [this.weights, this.average]) {
+      values[to] += values[from];
+      values[from] = 0;
+    }
   }
 
   get dominant(): ClipName {
