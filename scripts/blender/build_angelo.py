@@ -197,13 +197,16 @@ def build_jeans(human, B, bone_names):
     """Jeans larghi e dritti, cavallo basso, che si accumulano sopra il pattino."""
     hip = B["thigh_l"][0]
     volumes = [N.loft([ellipse(V((0, hip.y + dy, hip.z + dz)), a, b) for dz, a, b, dy in (
-        (0.05, 0.125, 0.100, 0.004), (0.0, 0.142, 0.112, 0.004), (-0.10, 0.158, 0.120, 0.004), (-0.195, 0.150, 0.108, 0.002))], True, True)]
+        (0.05, 0.125, 0.100, 0.004), (0.0, 0.142, 0.112, 0.004), (-0.09, 0.156, 0.120, 0.004), (-0.13, 0.140, 0.112, 0.003))], True, True)]
+    # il cavallo: un cuneo che si stringe verso il basso, così le gambe si separano a V da un punto e non da una linea
+    volumes.append(N.loft([ellipse(V((0, hip.y + 0.003, hip.z + dz)), a, b, power=2) for dz, a, b in (
+        (-0.08, 0.120, 0.108), (-0.16, 0.084, 0.096), (-0.22, 0.046, 0.080), (-0.275, 0.014, 0.058))], True, True))
     for s, sx in (("l", 1), ("r", -1)):
         h, k, a = B[f"thigh_{s}"][0], B[f"calf_{s}"][0], B[f"foot_{s}"][0]
         out = V((0.008 * sx, 0, 0))
-        points = [h + V((-0.018 * sx, 0, -0.01)), h.lerp(k, 0.16) + V((-0.012 * sx, 0, 0)), h.lerp(k, 0.4) + out, h.lerp(k, 0.75) + out, k + out + V((0, -0.003, -0.02)), k.lerp(a, 0.4) + out]
+        points = [h + V((-0.018 * sx, 0, -0.01)), h.lerp(k, 0.16) + V((-0.012 * sx, 0, 0)), h.lerp(k, 0.4) + V((-0.004 * sx, 0, 0)), h.lerp(k, 0.75) + V((-0.008 * sx, 0, 0)), k + out + V((0, -0.003, -0.02)), k.lerp(a, 0.4) + out]
         points += [V((a.x + 0.004 * sx, a.y + 0.010, z)) for z in (0.385, 0.340, 0.305, 0.258, 0.220)]
-        rings = N.tube_rings(points, [0.078, 0.086, 0.096, 0.095, 0.093, 0.093, 0.099, 0.111, 0.097, 0.111, 0.101], 24)
+        rings = N.tube_rings(points, [0.078, 0.088, 0.100, 0.100, 0.095, 0.093, 0.099, 0.111, 0.097, 0.111, 0.101], 24)
         for ring, tilt in zip(rings[-3:], (0.10, 0.25, 0.32)):  # davanti si ferma sui lacci, dietro scende sul tallone
             for p in ring:
                 p.z -= (p.y - a.y - 0.010) * tilt
@@ -218,8 +221,10 @@ def build_jeans(human, B, bone_names):
         pelvis, hip_half, thigh = share_joint(N.smoothstep(hip.z + 0.04, hip.z - 0.25, co.z))
         above, knee_half, calf = share_joint(N.smoothstep(knee.z + 0.10, knee.z - 0.10, co.z))
         ankle = 0.5 * (1 - N.smoothstep(0.22, 0.33, co.z))
-        crotch = 0.004 + 0.056 * N.smoothstep(hip.z - 0.27, hip.z - 0.20, co.z)  # sotto il cavallo ogni gamba segue solo la sua
-        left = N.smoothstep(-crotch, crotch, co.x)
+        # l'interno delle cosce al cavallo sta a metà tra le due gambe e scendendo passa poco a poco alla sua: aprendole, il
+        # tessuto si tende a V. L'esterno segue sempre la sua gamba.
+        shared = min(max((co.z - hip.z + 0.53) / 0.215, 0.0), 1.0) ** 1.5 * (1 - N.smoothstep(0.0, 0.11, abs(co.x)))
+        left = 0.5 + math.copysign(0.5 * (1 - shared), co.x)
         out = {"pelvis": pelvis}
         for s, side in (("l", left), ("r", 1 - left)):
             out[f"hip_half_{s}"] = hip_half * side
@@ -228,7 +233,7 @@ def build_jeans(human, B, bone_names):
             out[f"calf_{s}"] = thigh * calf * (1 - ankle) * side
             out[f"foot_{s}"] = thigh * calf * ankle * side
         return {bone: w for bone, w in out.items() if w > 1e-4}
-    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, lambda _, bone: "pelvis", leg_weights, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.45, hip.z - 0.22, z)), smooth=7)]
+    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, lambda _, bone: "pelvis", leg_weights, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.48, hip.z - 0.28, z)), smooth=7)]
 
 
 def main():
