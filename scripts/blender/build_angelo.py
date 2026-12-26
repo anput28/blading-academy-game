@@ -58,7 +58,8 @@ def build_head(head):
         """Dalle basette, davanti all'orecchio, lungo la mandibola fino al mento: resta sotto baffi e mosca."""
         y, z = -p.y, p.z - ez
         along = min(max((y - 0.066) / 0.069, 0.0), 1.0)  # 0 alla basetta, 1 al mento
-        cheek = 0.016 - 0.1045 * (1 - (1 - along) ** 2.2) - z
+        chin = along * (9.0 * min(abs(p.x), 0.045) ** 2 - 0.0060)  # davanti il bordo è una U che segue il mento
+        cheek = 0.016 - 0.1045 * (1 - (1 - along) ** 2.2) + chin - z
         jaw = min(cheek, y - 0.069 + 0.024 * N.smoothstep(0.035, 0.055, -z))
         edge = z - ramp(y, [(0.045, -0.078), (0.090, -0.110), (0.130, -0.128)])  # sotto la mandibola, prima del collo
         return min(jaw, edge)
@@ -80,7 +81,7 @@ def build_head(head):
         return p.z - ez - line
 
     def eye(p):
-        return (1 - math.hypot((abs(p.x) - ex) / 0.0078, (p.z - ez) / 0.0088)) * 0.008 if p.y < -0.08 else -1
+        return (1 - math.hypot((abs(p.x) - ex) / 0.0084, (p.z - ez) / 0.0064)) * 0.008 if p.y < -0.08 else -1
 
     def brow(p):
         dx = abs(p.x) - ex
@@ -196,7 +197,7 @@ def build_jeans(human, B, bone_names):
     """Jeans larghi e dritti, cavallo basso, che si accumulano sopra il pattino."""
     hip = B["thigh_l"][0]
     volumes = [N.loft([ellipse(V((0, hip.y + dy, hip.z + dz)), a, b) for dz, a, b, dy in (
-        (0.05, 0.125, 0.100, 0.004), (0.0, 0.148, 0.116, 0.004), (-0.07, 0.168, 0.126, 0.004), (-0.13, 0.150, 0.108, 0.002))], True, True)]
+        (0.05, 0.125, 0.100, 0.004), (0.0, 0.148, 0.116, 0.004), (-0.08, 0.168, 0.126, 0.004), (-0.165, 0.150, 0.108, 0.002))], True, True)]
     for s, sx in (("l", 1), ("r", -1)):
         h, k, a = B[f"thigh_{s}"][0], B[f"calf_{s}"][0], B[f"foot_{s}"][0]
         out = V((0.008 * sx, 0, 0))
@@ -222,7 +223,7 @@ def build_jeans(human, B, bone_names):
         out = {k: w * (1 - share) for k, w in bones.items()}
         out["foot_l" if co.x > 0 else "foot_r"] = share
         return out
-    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, resting_hem, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.40, hip.z - 0.16, z)), smooth=7)]
+    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, resting_hem, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.42, hip.z - 0.19, z)), smooth=7)]
 
 
 def main():
