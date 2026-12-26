@@ -25,6 +25,9 @@ interface Channel {
  */
 const WHEEL_CONTACTS = [new Vector3(0, -0.164, 0.21), new Vector3(0, -0.164, -0.09)];
 
+/** Ossa intermedie (add_half_bones in personaggio.py): ognuna ruota di metà rispetto alla sua articolazione. */
+const HALF_BONES = [["hip_half_l", "thigh_l"], ["hip_half_r", "thigh_r"], ["knee_half_l", "calf_l"], ["knee_half_r", "calf_r"]];
+
 /**
  * Personaggio caricato da GLB, con le animazioni fuse a mano: ogni fotogramma si chiede a
  * ogni clip la posa al suo tempo e le pose si mescolano con i pesi. Così ogni clip ha il suo
@@ -42,6 +45,9 @@ export class Avatar {
 
   /** I due pattini: il piede e i punti che toccano terra, nel suo spazio. */
   private readonly skates: { foot: TransformNode; contacts: Vector3[] }[] = [];
+
+  /** Le ossa intermedie, con l'articolazione che seguono e la sua rotazione a riposo. */
+  private readonly halves: { half: TransformNode; joint: TransformNode; rest: Quaternion }[] = [];
 
   private constructor(readonly root: AbstractMesh) {}
 
@@ -69,6 +75,12 @@ export class Avatar {
         return Vector3.TransformCoordinates(point, toFoot);
       });
       avatar.skates.push({ foot, contacts });
+    }
+    for (const [name, jointName] of HALF_BONES) {
+      const [half, joint] = [avatar.bones.get(name), avatar.bones.get(jointName)];
+      if (half?.rotationQuaternion && joint?.rotationQuaternion) {
+        avatar.halves.push({ half, joint, rest: joint.rotationQuaternion.clone() });
+      }
     }
     const index = new Map<string, number>();
     for (const group of result.animationGroups) {
@@ -99,6 +111,13 @@ export class Avatar {
 
   duration(name: string): number {
     return this.clips.get(name)?.duration ?? 0;
+  }
+
+  /** Porta le ossa intermedie a metà delle loro articolazioni: le animazioni lo fanno già, il corpo inerte no. */
+  followJoints(): void {
+    for (const { half, joint, rest } of this.halves) {
+      Quaternion.SlerpToRef(rest, joint.rotationQuaternion!, 0.5, half.rotationQuaternion!);
+    }
   }
 
   /** Quota del punto più basso dei pattini nella posa attuale, rispetto a un piano (m, negativa se affonda). */

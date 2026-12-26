@@ -30,7 +30,7 @@ describe("Angelo pubblicato", () => {
   });
 });
 
-describe.each<ClipName>(["idle", "push", "push_fakie"])("Angelo pubblicato, %s", (clip) => {
+describe.each<ClipName>(["idle", "push", "push_fakie", "brake", "brake_fakie"])("Angelo pubblicato, %s", (clip) => {
   const frames = framesOf(published, clip);
 
   it("si ripete senza scatti: posizioni e velocità tornano quelle dell'inizio", () => {
@@ -61,6 +61,28 @@ describe.each<ClipName>(["idle", "push", "push_fakie"])("Angelo pubblicato, %s",
       const steady = (["l", "r"] as const).some((side) =>
         frames[i].skate(side)[1] < 0.004 && Math.abs(step(frames[i], frames[i + 1], `foot_${side}`)[0]) < 0.002);
       expect(steady, `fotogramma ${i}`).toBe(true);
+    }
+  });
+});
+
+describe("Angelo pubblicato, gambe", () => {
+  /** Distanza tra anca e caviglia rispetto alla gamba tutta distesa. */
+  const extension = (frame: Frame, side: string) => {
+    const [hip, knee, ankle] = ["thigh", "calf", "foot"].map((bone) => frame.bone(`${bone}_${side}`));
+    return distance(hip, ankle) / (distance(hip, knee) + distance(knee, ankle));
+  };
+
+  it.each(["push", "push_fakie"])("%s: la gamba che spinge si distende", (clip) => {
+    for (const side of ["l", "r"]) {
+      expect(Math.max(...framesOf(published, clip).map((frame) => extension(frame, side)))).toBeGreaterThan(0.89);
+    }
+  });
+
+  it.each(["brake", "brake_fakie"])("%s: il pattino destro è trascinato di traverso, con la gamba quasi distesa", (clip) => {
+    for (const frame of framesOf(published, clip)) {
+      const [ankle, toe] = [frame.bone("foot_r"), frame.bone("ball_r")];
+      expect(Math.abs(Math.atan2(toe[0] - ankle[0], toe[2] - ankle[2]) * 180 / Math.PI)).toBeGreaterThan(70);
+      expect(extension(frame, "r")).toBeGreaterThan(0.89);
     }
   });
 });

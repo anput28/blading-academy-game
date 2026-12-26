@@ -63,6 +63,7 @@ export class CharacterView implements GameModule {
     if (s.state === "bailing") {
       this.ragdoll ??= this.startRagdoll();
       this.ragdoll.sync();
+      this.avatar.followJoints();
       return;
     }
     if (this.ragdoll) {

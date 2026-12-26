@@ -30,6 +30,7 @@ for _s, _m in (("L", "l"), ("R", "r")):
         f"forearm.{_s}": [(f"lowerarm_{_m}", 1.0)],
         f"hand.{_s}": [(f"hand_{_m}", 1.0)],
         f"foot_ik.{_s}": [(f"foot_ik_{_m}", 1.0)],
+        f"knee.{_s}": [(f"knee_pole_{_m}", 1.0)],  # (0, 0, gradi): dove punta il ginocchio rispetto al pattino
     })
 REF_ANKLE = {"L": V((0.10, 0.0, 0.17)), "R": V((-0.10, 0.0, 0.17))}
 REF_LEG = 0.79
@@ -114,6 +115,9 @@ def apply_pose(arm, pose, frame):
             else:
                 q = to_quat(*(r * share for r in rot))
             lv = None
+            if name.startswith("knee"):
+                ahead = arm.data.bones[bone].head_local - arm.data.bones[bone].parent.head_local
+                lv = q @ ahead - ahead
             if loc is not None:
                 if name.startswith("foot_ik"):
                     lv = (V(loc) - REF_ANKLE[name[-1]]) * k
@@ -145,7 +149,7 @@ SPINE_TWIST = {"spine": 0.3, "chest": 0.7}  # come la torsione si distribuisce l
 def shoulder_angle(arm, pose):
     """Angolo tra la linea delle spalle e quella dei fianchi visto dall'alto, con la schiena in questa posa (gradi)."""
     turns = {bone: to_quat(*(r * share for r in _split(val)[0])) for name, val in pose.items()
-             if not name.startswith(("foot_ik", "forearm")) for bone, share in BONE_MAP[name]}
+             if not name.startswith(("foot_ik", "knee", "forearm")) for bone, share in BONE_MAP[name]}
 
     def head(bone):
         point = bone.head_local.copy()
@@ -419,8 +423,9 @@ def build_animations(arm):
     support = {"loc": (0.090, -0.03, 0.17), "rot": (0, 0, 4)}
 
     def push_half():
-        def key(foot, x, z, swing, lean=0.0):
-            """swing: 0 braccia pari, 1 braccio destro tutto avanti e sinistro tutto indietro."""
+        def key(foot, x, z, swing, lean=0.0, knee=0.0):
+            """swing: 0 braccia pari, 1 braccio destro tutto avanti e sinistro tutto indietro.
+            knee: quanto il ginocchio che spinge punta meno in fuori del pattino (gradi)."""
             return {
                 "hips": {"loc": (x, 0.045, z), "rot": (16 + lean, -3 * swing, -4 * swing)},
                 "spine": (13 + lean, 2 * swing, 6 * swing), "chest": (7, 1 * swing, 8 * swing),
@@ -429,19 +434,19 @@ def build_animations(arm):
                 "upper_arm.L": (-14 + 34 * swing, 24, -4), "upper_arm.R": (-14 - 30 * swing, -24, 4 + 8 * swing),
                 "forearm.L": (-42 + 12 * swing, 0, 0), "forearm.R": (-42 - 18 * swing, 0, 0),
                 "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
-                "foot_ik.L": support, "foot_ik.R": foot,
+                "foot_ik.L": support, "foot_ik.R": foot, "knee.R": (0, 0, knee),
             }
 
         def foot(x, y, z, pitch, roll, yaw):
             return {"loc": (x, y, z), "rot": (pitch, roll, yaw)}
         return [
-            (0, key(foot(-0.090, -0.03, 0.17, 0, 0, -4), 0.0, -0.175, 0.0)),
-            (4, key(foot(-0.120, 0.02, 0.17, 0, 5, -14), 0.040, -0.200, 0.45, 1)),
-            (8, key(foot(-0.220, 0.14, 0.17, 0, 10, -27), 0.066, -0.212, 0.90, 2)),
-            (11, key(foot(-0.280, 0.235, 0.182, -7, 11, -31), 0.072, -0.205, 1.0, 1)),
-            (14, key(foot(-0.215, 0.180, 0.245, -4, 3, -20), 0.060, -0.191, 0.72)),
-            (17, key(foot(-0.118, 0.020, 0.205, 0, 0, -8), 0.032, -0.179, 0.32)),
-            (19, key(foot(-0.093, -0.024, 0.174, 0, 0, -5), 0.011, -0.175, 0.10)),
+            (0, key(foot(-0.090, -0.03, 0.17, 0, 0, -4), 0.0, -0.140, 0.0)),
+            (4, key(foot(-0.120, 0.02, 0.17, 0, 5, -14), 0.034, -0.146, 0.45, 1, 7)),
+            (8, key(foot(-0.220, 0.15, 0.17, 0, 11, -25), 0.056, -0.128, 0.90, 2, 16)),
+            (11, key(foot(-0.280, 0.250, 0.182, -7, 14, -29), 0.060, -0.112, 1.0, 2, 20)),
+            (14, key(foot(-0.215, 0.215, 0.235, -4, 5, -20), 0.054, -0.118, 0.72, 1, 15)),
+            (17, key(foot(-0.118, 0.030, 0.205, 0, 0, -8), 0.030, -0.132, 0.32, 0, 5)),
+            (19, key(foot(-0.093, -0.024, 0.174, 0, 0, -5), 0.010, -0.139, 0.10)),
         ]
 
     half = push_half()
@@ -455,9 +460,9 @@ def build_animations(arm):
 
     def fakie_half(side=1):
         """side: 1 spinge il destro, -1 il sinistro (le gambe si specchiano, busto e braccia no)."""
-        def key(x, y, roll, yaw, hx, hz, push):
+        def key(x, y, roll, yaw, hx, hz, push, knee=0.0):
             legs = {"hips": {"loc": (hx, 0.01, hz), "rot": (10, -2.5 * push, 0)},
-                    "foot_ik.L": fakie_support, "foot_ik.R": {"loc": (x, y, 0.17), "rot": (0, roll, yaw)}}
+                    "foot_ik.L": fakie_support, "foot_ik.R": {"loc": (x, y, 0.17), "rot": (0, roll, yaw)}, "knee.R": (0, 0, knee)}
             p = side * push
             return merge(legs if side > 0 else mirror_pose(legs), look_back, {
                 "spine": (11 + push, 1.5 * p, 8),
@@ -466,37 +471,44 @@ def build_animations(arm):
                 "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
             })
         return [
-            (0, key(-0.095, 0.0, 0, -3, 0.0, -0.160, 0.0)),
-            (4, key(-0.140, -0.010, 5, 16, 0.034, -0.182, 0.5)),
-            (8, key(-0.235, -0.070, 10, 26, 0.056, -0.198, 1.0)),
-            (12, key(-0.270, -0.150, 8, 6, 0.058, -0.198, 1.0)),
-            (16, key(-0.195, -0.130, 3, -18, 0.044, -0.182, 0.6)),
-            (20, key(-0.108, -0.025, 0, -10, 0.014, -0.164, 0.12)),
+            (0, key(-0.095, 0.0, 0, -3, 0.0, -0.135, 0.0)),
+            (4, key(-0.140, -0.010, 5, 14, 0.030, -0.138, 0.5, -12)),
+            (8, key(-0.235, -0.080, 11, 22, 0.050, -0.124, 1.0, -22)),
+            (12, key(-0.270, -0.170, 11, 4, 0.052, -0.118, 1.0, -8)),
+            (16, key(-0.195, -0.150, 5, -16, 0.040, -0.126, 0.6, 9)),
+            (20, key(-0.108, -0.030, 0, -9, 0.012, -0.134, 0.12, 4)),
         ]
 
     keys = fakie_half() + [(f + 22, p) for f, p in fakie_half(-1)]
     make_action(arm, "push_fakie", keys, 44, flow=True, shoulders=FAKIE_SHOULDERS)
 
-    # brake: frenata a T, destro trascinato di traverso; busto dritto, braccia larghe che bilanciano
+    # brake: frenata a T. Il sinistro porta il peso; il destro, di traverso dietro il suo tallone, è trascinato sulle ruote
+    # con la gamba quasi distesa. Il gambale si inclina verso il corpo e il ginocchio punta tra il pattino e la marcia.
     def brake_pose(j):
-        return add({
-            "hips": {"loc": (0.03, 0.05, -0.17 - 0.008 * j), "rot": (4, 2 * j, -10)},
-            "spine": (2, 0, 4), "chest": (-2, 0, 6), "neck": (0, 0, -4), "head": (-4, 0, -6),
-            "upper_arm.L": (-26, 8 + 5 * j, -8), "upper_arm.R": (-16, -4 - 5 * j, 8),
-            "forearm.L": (-34, 0, 0), "forearm.R": (-28, 0, 0),
+        return {
+            "hips": {"loc": (0.050 + 0.003 * j, 0.035, -0.120 - 0.004 * j), "rot": (5, 1.0 * j, -20)},
+            "spine": (5, 0, 7), "chest": (3, -0.6 * j, 8), "neck": (-4, 0, 2), "head": (-7, 0, 3),
+            "upper_arm.L": (-34, 12 + 2 * j, -8), "upper_arm.R": (-14, -16 + 2 * j, 8),
+            "forearm.L": (-36, 0, 0), "forearm.R": (-32, 0, 0),
             "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
-        }, feet(0.07, -0.08, -0.02, 0.26, 4, -84, rz=0.17, rrot=(0, -8, -84)), torso(4 * j, 0, -2 * j))
-    make_action(arm, "brake", [(0, brake_pose(0)), (5, brake_pose(1)), (10, brake_pose(-0.6)), (15, brake_pose(0.8))], 20)
+            "foot_ik.L": {"loc": (0.075, -0.07, 0.17), "rot": (0, 0, 3)},
+            "foot_ik.R": {"loc": (0.020, 0.315, 0.1638), "rot": (0, 18, -84)}, "knee.R": (0, 0, 38),
+        }
+    make_action(arm, "brake", [(0, brake_pose(0)), (10, brake_pose(1)), (20, brake_pose(0)), (30, brake_pose(-1))], 40, flow=True)
 
-    # brake_fakie: all'indietro, il destro trascinato davanti, sguardo oltre la spalla
+    # brake_fakie: la stessa T all'indietro. Il sinistro porta il peso, il destro è trascinato di traverso davanti alla sua
+    # punta; sguardo oltre la spalla sinistra
     def brake_fakie_pose(j):
         return merge({
-            "hips": {"loc": (0.03, -0.05, -0.16 - 0.008 * j), "rot": (0, 0, 8)},
-            "spine": (10, 0, 6), "upper_arm.L": (-16, 4 + 5 * j, -6), "upper_arm.R": (-30, -2 - 5 * j, 6),
-            "forearm.L": (-30, 0, 0), "forearm.R": (-38, 0, 0),
-        }, look_back, feet(0.07, 0.08, -0.02, -0.27, 4, -84, rz=0.17, rrot=(0, -8, -84)))
-    make_action(arm, "brake_fakie", [(0, brake_fakie_pose(0)), (5, brake_fakie_pose(1)), (10, brake_fakie_pose(-0.5)),
-                                     (15, brake_fakie_pose(0.8))], 20, shoulders=FAKIE_SHOULDERS)
+            "hips": {"loc": (0.050 + 0.003 * j, 0.0, -0.120 - 0.004 * j), "rot": (2, 1.0 * j, -12)},
+            "spine": (8, -0.6 * j, 6), "upper_arm.L": (-4, 14 + 2 * j, 2), "upper_arm.R": (-34, -20 + 2 * j, 6),
+            "forearm.L": (-34, 0, 0), "forearm.R": (-40, 0, 0), "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
+        }, look_back, {
+            "foot_ik.L": {"loc": (0.080, 0.075, 0.17), "rot": (0, 0, 3)},
+            "foot_ik.R": {"loc": (0.010, -0.325, 0.1622), "rot": (0, -20, -84)}, "knee.R": (0, 0, 38),
+        })
+    make_action(arm, "brake_fakie", [(0, brake_fakie_pose(0)), (10, brake_fakie_pose(1)), (20, brake_fakie_pose(0)),
+                                     (30, brake_fakie_pose(-1))], 40, flow=True, shoulders=FAKIE_SHOULDERS)
 
     # crouch: carica del salto. Accosciato a fondo, busto avanti, braccia basse davanti che caricano
     def crouch_pose(c):

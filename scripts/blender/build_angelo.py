@@ -22,7 +22,7 @@ import crea_nico as N  # noqa: E402
 import nico_pose  # noqa: E402
 from pattino_aggressive import build_skate  # noqa: E402
 from personaggio import (  # noqa: E402
-    Head, attach, build_clips, decimate, ellipse, export, follow, garment, paint, piece, ramp, reset_pose, triangles,
+    Head, add_half_bones, attach, build_clips, decimate, ellipse, export, follow, garment, paint, piece, ramp, reset_pose, share_joint, triangles,
 )
 from protezioni import build_helmet, build_wrist_guards  # noqa: E402
 
@@ -35,7 +35,7 @@ CLIPS = {"idle", "glide_slow", "glide_fast", "glide_fakie", "push", "push_fakie"
          "jump_charge_fakie", "air", "air_fakie", "land_impact", "land_recover", "soul"}
 
 # gradi di apertura delle braccia (sinistra, destra), dove le maniche entrerebbero nelle cosce (controlla_vestiti.py)
-OPEN_ARMS = {"push": (17, 17), "jump_charge": (18, 18), "jump_charge_fakie": (4, 56), "land_impact": (8, 8), "land_recover": (8, 8)}
+OPEN_ARMS = {"push": (17, 17), "jump_charge": (21, 21), "jump_charge_fakie": (4, 56), "land_impact": (8, 8), "land_recover": (13, 13)}
 
 COLORS = {
     "pelle": "#D09A74", "capelli": "#35231F", "barba": "#67483A", "occhi": "#17100F", "labbra": "#B0705A",
@@ -209,24 +209,26 @@ def build_jeans(human, B, bone_names):
                 p.z -= (p.y - a.y - 0.010) * tilt
         volumes.append(N.loft(rings, True, True))
 
-    def bone_of(co, bone):
-        side = "l" if co.x > 0 else "r"
-        if bone.startswith(("foot", "ball")):
-            return "calf_" + side
-        if bone.startswith(("thigh", "calf")):
-            return bone[:-1] + (side if abs(co.x) > 0.02 else bone[-1])
-        return bone if bone in ("pelvis", "spine_01") else ("pelvis" if bone in bone_names else None)
+    knee = B["calf_l"][0]
 
-    def follow_ends(co, bones):
-        """Il fondo si appoggia sul pattino e segue a metà la caviglia; in vita, sotto la felpa, segue soprattutto il bacino, come
-        l'orlo: se seguisse le cosce, piegandole lo bucherebbe sui fianchi."""
+    def leg_weights(co, _):
+        """Pesi scritti dalla forma della gamba, non copiati dal corpo: anca e ginocchio si piegano in un tratto ampio, attraverso
+        l'osso intermedio. In vita, sotto la felpa, comanda il bacino, altrimenti piegando le cosce i jeans bucherebbero
+        l'orlo; il cavallo basso sta a metà tra le due gambe; il fondo si appoggia sul pattino e segue a metà la caviglia."""
+        pelvis, hip_half, thigh = share_joint(N.smoothstep(hip.z + 0.04, hip.z - 0.25, co.z))
+        above, knee_half, calf = share_joint(N.smoothstep(knee.z + 0.10, knee.z - 0.10, co.z))
         ankle = 0.5 * (1 - N.smoothstep(0.22, 0.33, co.z))
-        waist = 0.7 * N.smoothstep(hip.z - 0.20, hip.z - 0.04, co.z)
-        out = {k: w * (1 - ankle) * (1 - waist) for k, w in bones.items()}
-        out["foot_l" if co.x > 0 else "foot_r"] = ankle
-        out["pelvis"] = out.get("pelvis", 0) + waist
-        return out
-    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, follow_ends, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.45, hip.z - 0.22, z)), smooth=7)]
+        crotch = 0.004 + 0.056 * N.smoothstep(hip.z - 0.27, hip.z - 0.20, co.z)  # sotto il cavallo ogni gamba segue solo la sua
+        left = N.smoothstep(-crotch, crotch, co.x)
+        out = {"pelvis": pelvis}
+        for s, side in (("l", left), ("r", 1 - left)):
+            out[f"hip_half_{s}"] = hip_half * side
+            out[f"thigh_{s}"] = thigh * above * side
+            out[f"knee_half_{s}"] = thigh * knee_half * side
+            out[f"calf_{s}"] = thigh * calf * (1 - ankle) * side
+            out[f"foot_{s}"] = thigh * calf * ankle * side
+        return {bone: w for bone, w in out.items() if w > 1e-4}
+    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, lambda _, bone: "pelvis", leg_weights, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.45, hip.z - 0.22, z)), smooth=7)]
 
 
 def main():
@@ -236,6 +238,7 @@ def main():
     human, rig, parts = N.build_human()
     N.rest_pose(human, rig, parts)
     N.add_ik(rig)
+    add_half_bones(rig)
     rig.name = rig.data.name = "angelo_scheletro"
     B = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in rig.data.bones}
     bone_names = set(B)

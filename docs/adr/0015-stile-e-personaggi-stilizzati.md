@@ -57,6 +57,7 @@ I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale
 - **I pattini sono l'eccezione alle forme semplici** (Angelo, 2026-12-26): ogni modello riproduce i dettagli di quello vero, altrimenti si somiglierebbero tutti. Restano tinte unite e niente marchi: al posto delle scritte, barrette chiare.
 - **Come si genera:** `build_angelo.py` crea ogni pezzo a parte, con gli strumenti comuni di `personaggio.py`, e li unisce in una sola mesh con i colori nei vertici. Barba, capelli, sopracciglia, occhi e labbra si ritagliano dalla superficie della testa.
 - **Braccia più aperte** in spinta, carica del salto (anche in fakie) e atterraggio (`OPEN_ARMS` in `build_angelo.py`): con le pose di Nico le maniche larghe entravano nelle cosce.
+- **Anche e ginocchia** (Angelo, 2026-12-26: più ossa e pesi migliori): ognuna ha un osso intermedio che ruota di metà rispetto all'articolazione (`add_half_bones`), e i pesi dei jeans sono scritti dalla forma della gamba invece che copiati dal corpo. Lo scheletro di Nico resta uguale per il resto; nel corpo inerte le ossa intermedie le muove il gioco.
 - **In ombra** le tinte del personaggio restano un po' più chiare (`skaterGlow` in `goldenHour.ts`), altrimenti il marrone si perderebbe sotto il ponte.
 
 ### Animazioni
@@ -65,6 +66,8 @@ I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale
 - Sono ammesse anche animazioni già pronte, se gratuite e ridistribuibili in un repo pubblico.
 - **In fakie** il busto è girato: le spalle formano un angolo di 50-60 gradi con i fianchi. Nelle animazioni usate dal gioco lo script misura la posa e torce la schiena finché l'angolo è di 55 gradi (`turn_shoulders` in `nico_pose.py`); un test lo controlla sul file pubblicato.
 - **Spinta** (ticket #8): il pattino d'appoggio resta fermo sotto il corpo, l'altro spinge in fuori e indietro e rientra da dietro. Le braccia vanno al contrario delle gambe, come nella corsa: nella prima stesura andavano dallo stesso lato. In fakie la spinta è a "C", con tutti e due i pattini sempre a terra.
+- **Gamba che spinge** (Angelo, 2026-12-26): si distende verso la fine della spinta, e il ginocchio non punta in fuori quanto il pattino (`knee` nelle pose).
+- **Frenate a T** (Angelo, 2026-12-26: corrette già nel blocco 1, prima erano previste nel blocco 3): il sinistro porta il peso; il destro è trascinato di traverso con la gamba quasi distesa e il gambale inclinato verso il corpo, dietro in avanti e davanti in fakie. Lo scorrimento resta nel blocco 3.
 - **Movimento continuo:** le animazioni rifinite attraversano le pose chiave senza fermarsi (`flow` in `make_action`).
 - **Passaggi:** la fusione tra due animazioni parte e finisce piano. Mescolando due pose i pattini affonderebbero fino a 3 cm: a terra il gioco alza il corpo di quanto serve (`CharacterView`).
 - **Cadute** (Angelo, 2026-12-25): il corpo diventa inerte solo negli urti contro un ostacolo. Per trick e atterraggi sbagliati c'è una caduta animata.

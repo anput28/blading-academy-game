@@ -289,6 +289,30 @@ class Head:
 # --- Unione ed esportazione ----------------------------------------------------------------------
 
 
+def add_half_bones(rig):
+    """Un osso intermedio per anca e ginocchio, che ruota sempre di metà rispetto all'articolazione: il tessuto si piega
+    in una curva invece che in uno spigolo. Nel corpo inerte lo muove il gioco (Avatar.followJoints)."""
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    edit = rig.data.edit_bones
+    pairs = [(f"{half}_half_{s}", f"{bone}_{s}") for half, bone in (("hip", "thigh"), ("knee", "calf")) for s in ("l", "r")]
+    for half, bone in pairs:
+        source, new = edit[bone], edit.new(half)
+        new.head, new.tail, new.roll, new.parent = source.head.copy(), source.tail.copy(), source.roll, source.parent
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for half, bone in pairs:
+        rig.pose.bones[half].rotation_mode = "QUATERNION"
+        c = rig.pose.bones[half].constraints.new("COPY_ROTATION")
+        c.target, c.subtarget, c.influence = rig, bone, 0.5
+        c.target_space = c.owner_space = "LOCAL"
+    N.update()
+
+
+def share_joint(k):
+    """Pesi (prima, osso intermedio, dopo) attraverso un'articolazione, con k da 0 a 1."""
+    return (1 - k) ** 2, 2 * k * (1 - k), k * k
+
+
 def attach(objects, rig):
     material = bpy.data.materials.get("tinte") or vertex_color_material("tinte")
     for obj in objects:

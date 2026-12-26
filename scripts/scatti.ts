@@ -170,6 +170,8 @@ const SEQUENCES: Sequence[] = (() => {
     { name: "fermo", at: start(0), phases: [{ hold: free, seconds: 9 }], from: 1, every: 7 / 8 },
     { name: "spinta", at: start(4), phases: [{ hold: push, seconds: 2.5 }], from: 0.7, every: 0.15 },
     { name: "spinta-fakie", at: startFakie(4), phases: [{ hold: back, seconds: 2.5 }], from: 0.7, every: 0.17, fakie: true },
+    { name: "frenata", at: start(6), phases: [{ hold: free, seconds: 0.5 }, { hold: back, seconds: 0.85 }], from: 0.45, every: 0.1 },
+    { name: "frenata-fakie", at: startFakie(6), phases: [{ hold: free, seconds: 0.5 }, { hold: push, seconds: 0.85 }], from: 0.45, every: 0.1, fakie: true },
     { name: "passaggi", at: start(0), phases: [{ hold: free, seconds: 0.5 }, { hold: push, seconds: 1.6 }, { hold: free, seconds: 0.6 }, { hold: back, seconds: 0.8 }, { hold: free, seconds: 1 }], from: 0.45, every: 0.4 },
     { name: "passaggi-fakie", at: startFakie(0), phases: [{ hold: free, seconds: 0.5 }, { hold: back, seconds: 1.6 }, { hold: free, seconds: 0.6 }, { hold: push, seconds: 0.8 }, { hold: free, seconds: 1 }], from: 0.45, every: 0.4, fakie: true },
   ];
