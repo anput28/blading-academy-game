@@ -38,7 +38,7 @@ CLIPS = {"idle", "glide_slow", "glide_fast", "glide_fakie", "push", "push_fakie"
 OPEN_ARMS = {"push": (17, 17), "jump_charge": (18, 18), "jump_charge_fakie": (4, 44), "land_impact": (8, 8), "land_recover": (8, 8)}
 
 COLORS = {
-    "pelle": "#D09A74", "capelli": "#35231F", "barba": "#452F27", "occhi": "#17100F", "labbra": "#B0705A",
+    "pelle": "#D09A74", "capelli": "#35231F", "barba": "#67483A", "occhi": "#17100F", "labbra": "#B0705A",
     "felpa": "#784832", "costine": "#603928", "jeans": "#201D21",
 }
 
@@ -68,7 +68,7 @@ def build_head(head):
         ax, z = abs(p.x), p.z - ez
         if p.y > -0.10:
             return -1
-        return min(-0.0510 - z - ax * 0.10 - 15 * ax * ax, 0.029 - ax, z + 0.0700, -lips(p, 1.14) * 0.006)  # punte affilate
+        return min(-0.0538 - z - ax * 0.10 - 15 * ax * ax, 0.029 - ax, z + 0.0700, -lips(p, 1.14) * 0.006)  # punte affilate
 
     def soul_patch(p):
         """La mosca: una goccia sotto il labbro, più stretta in basso."""
@@ -91,9 +91,9 @@ def build_head(head):
     skin, dark, short = COLORS["pelle"], COLORS["capelli"], COLORS["barba"]
     return [
         head.skin(skin, 2900),
-        head.patch("barba", beard, short, 0.0022, 1300, soft=0.005),
-        head.patch("baffi", moustache, short, 0.0024, 260, soft=0.003),
-        head.patch("mosca", soul_patch, short, 0.0020, 90, soft=0.002),
+        head.patch("barba", beard, short, 0.0012, 1300, soft=0.005),
+        head.patch("baffi", moustache, short, 0.0013, 260, soft=0.003),
+        head.patch("mosca", soul_patch, short, 0.0011, 90, soft=0.002),
         head.patch("capelli", hair, dark, 0.008, 1300, soft=0.012),
         head.patch("occhi", eye, COLORS["occhi"], 0.0016, 160, soft=0.004),
         head.patch("sopracciglia", brow, dark, 0.0030, 220, soft=0.003),
@@ -197,7 +197,7 @@ def build_jeans(human, B, bone_names):
     """Jeans larghi e dritti, cavallo basso, che si accumulano sopra il pattino."""
     hip = B["thigh_l"][0]
     volumes = [N.loft([ellipse(V((0, hip.y + dy, hip.z + dz)), a, b) for dz, a, b, dy in (
-        (0.05, 0.125, 0.100, 0.004), (0.0, 0.148, 0.116, 0.004), (-0.08, 0.168, 0.126, 0.004), (-0.165, 0.150, 0.108, 0.002))], True, True)]
+        (0.05, 0.125, 0.100, 0.004), (0.0, 0.148, 0.116, 0.004), (-0.10, 0.168, 0.126, 0.004), (-0.195, 0.150, 0.108, 0.002))], True, True)]
     for s, sx in (("l", 1), ("r", -1)):
         h, k, a = B[f"thigh_{s}"][0], B[f"calf_{s}"][0], B[f"foot_{s}"][0]
         out = V((0.008 * sx, 0, 0))
@@ -223,7 +223,7 @@ def build_jeans(human, B, bone_names):
         out = {k: w * (1 - share) for k, w in bones.items()}
         out["foot_l" if co.x > 0 else "foot_r"] = share
         return out
-    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, resting_hem, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.42, hip.z - 0.19, z)), smooth=7)]
+    return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, resting_hem, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.45, hip.z - 0.22, z)), smooth=7)]
 
 
 def main():

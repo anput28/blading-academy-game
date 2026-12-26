@@ -49,8 +49,9 @@ I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale
 - La persona si riconosce da sagoma, capelli, barba, vestiti e colori.
 - Ogni personaggio ha **un colore d'accento**.
 - **Angelo:** casco nero, barba corta, felpa larga marrone caldo, con la tinta delle foto di riferimento un po' più accesa, e jeans larghi neri (Angelo, 2026-12-26: più neri di quelli delle foto); polsiere e pattini neri. Niente stampa di terzi sulla felpa.
-- **Barba di Angelo** (Angelo, 2026-12-26): sottile, lungo la mandibola e il mento; baffi e mosca sotto il labbro sono separati dal resto. Sul mento il bordo superiore curva a U, seguendo il mento.
-- **Occhi e jeans di Angelo** (Angelo, 2026-12-26): occhi ovali e sottili, non tondi; cavallo dei jeans un po' più basso.
+- **Barba di Angelo** (Angelo, 2026-12-26): sottile, lungo la mandibola e il mento; baffi e mosca sotto il labbro sono separati dal resto. Sul mento il bordo superiore curva a U, seguendo il mento. Deve sembrare poco folta: poco rilievo e una tinta più vicina alla pelle.
+- **Occhi e jeans di Angelo** (Angelo, 2026-12-26): occhi ovali e sottili, non tondi; cavallo dei jeans basso.
+- **Spinta in avanti** (Angelo, 2026-12-26): gambe meno distanti, circa 37 cm tra i piedi alla massima apertura invece di 50. Il resto della spinta si rifinisce nel ticket #8.
 - **Pattini di Angelo** (Angelo, 2026-12-26): aggressive anti-rocker simili ai Razors Cult Level One, senza marchi: due ruote chiare agli estremi e due rotelle nere più piccole al centro. Suola e telaio sono una scocca unica, sottile, con il bordo a onda e solo un leggero incavo al centro per l'H-block. Sono un modello a sé, `pattino_aggressive.py`.
 - **Casco e polsiere di Angelo:** ripresi dalle foto, senza marchi né adesivi. Casco da skate con visiera corta, punta davanti all'orecchio, nuca bassa, prese d'aria e cinghie a V; polsiere a manicotto con stecca sul dorso, due strap e placca sul palmo, dita libere. Nelle foto non si vedono ginocchiere: se ci sono, stanno sotto i jeans. Sono in `protezioni.py`, montabili su altri personaggi.
 - **I pattini sono l'eccezione alle forme semplici** (Angelo, 2026-12-26): ogni modello riproduce i dettagli di quello vero, altrimenti si somiglierebbero tutti. Restano tinte unite e niente marchi: al posto delle scritte, barrette chiare.
