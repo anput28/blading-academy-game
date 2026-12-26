@@ -51,7 +51,7 @@ I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale
 - **Angelo:** casco nero, barba corta, felpa larga marrone caldo, con la tinta delle foto di riferimento un po' più accesa, e jeans larghi neri (Angelo, 2026-12-26: più neri di quelli delle foto); polsiere e pattini neri. Niente stampa di terzi sulla felpa.
 - **Barba di Angelo** (Angelo, 2026-12-26): sottile, lungo la mandibola e il mento; baffi e mosca sotto il labbro sono separati dal resto. Sul mento il bordo superiore curva a U, seguendo il mento. Deve sembrare poco folta: poco rilievo e una tinta più vicina alla pelle.
 - **Occhi e jeans di Angelo** (Angelo, 2026-12-26): occhi ovali e sottili, non tondi; cavallo dei jeans basso.
-- **Spinta in avanti** (Angelo, 2026-12-26): gambe meno distanti, circa 37 cm tra i piedi alla massima apertura invece di 50. Il resto della spinta si rifinisce nel ticket #8.
+- **Spinta in avanti** (Angelo, 2026-12-26): gambe meno distanti, circa 37 cm tra i piedi alla massima apertura invece di 50. Il resto della spinta è descritto in "Animazioni".
 - **Pattini di Angelo** (Angelo, 2026-12-26): aggressive anti-rocker simili ai Razors Cult Level One, senza marchi: due ruote chiare agli estremi e due rotelle nere più piccole al centro. Suola e telaio sono una scocca unica, sottile, con il bordo a onda e solo un leggero incavo al centro per l'H-block. Sono un modello a sé, `pattino_aggressive.py`.
 - **Casco e polsiere di Angelo:** ripresi dalle foto, senza marchi né adesivi. Casco da skate con visiera corta, punta davanti all'orecchio, nuca bassa, prese d'aria e cinghie a V; polsiere a manicotto con stecca sul dorso, due strap e placca sul palmo, dita libere. Nelle foto non si vedono ginocchiere: se ci sono, stanno sotto i jeans. Sono in `protezioni.py`, montabili su altri personaggi.
 - **I pattini sono l'eccezione alle forme semplici** (Angelo, 2026-12-26): ogni modello riproduce i dettagli di quello vero, altrimenti si somiglierebbero tutti. Restano tinte unite e niente marchi: al posto delle scritte, barrette chiare.
@@ -63,7 +63,10 @@ I valori esatti della luce sono in `src/view/goldenHour.ts` e l'ambiente, uguale
 
 - Il catalogo resta quello dell'ADR 0012. Si parte dalle animazioni di Nico e si rifiniscono.
 - Sono ammesse anche animazioni già pronte, se gratuite e ridistribuibili in un repo pubblico.
-- **In fakie** il busto è girato: le spalle formano un angolo di 50-60 gradi con i fianchi.
+- **In fakie** il busto è girato: le spalle formano un angolo di 50-60 gradi con i fianchi. Nelle animazioni usate dal gioco lo script misura la posa e torce la schiena finché l'angolo è di 55 gradi (`turn_shoulders` in `nico_pose.py`); un test lo controlla sul file pubblicato.
+- **Spinta** (ticket #8): il pattino d'appoggio resta fermo sotto il corpo, l'altro spinge in fuori e indietro e rientra da dietro. Le braccia vanno al contrario delle gambe, come nella corsa: nella prima stesura andavano dallo stesso lato. In fakie la spinta è a "C", con tutti e due i pattini sempre a terra.
+- **Movimento continuo:** le animazioni rifinite attraversano le pose chiave senza fermarsi (`flow` in `make_action`).
+- **Passaggi:** la fusione tra due animazioni parte e finisce piano. Mescolando due pose i pattini affonderebbero fino a 3 cm: a terra il gioco alza il corpo di quanto serve (`CharacterView`).
 - **Cadute** (Angelo, 2026-12-25): il corpo diventa inerte solo negli urti contro un ostacolo. Per trick e atterraggi sbagliati c'è una caduta animata.
 - **I grind sono fedeli** a Book of Grinds: posizione dei piedi, punto di contatto, orientamento del corpo e sguardo. Braccia e stile personale sono liberi. Per ogni grind Angelo approva un foglio con la posa da più lati. Le immagini del sito (CC BY-NC-SA) sono solo un riferimento e non entrano nel repo.
 

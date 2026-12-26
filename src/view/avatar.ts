@@ -1,7 +1,7 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { Animation } from "@babylonjs/core/Animations/animation";
 import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
-import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
@@ -20,6 +20,12 @@ interface Channel {
 }
 
 /**
+ * Punta e tacco delle ruote rispetto alla caviglia, negli assi del glTF (m): dove il pattino tocca terra.
+ * Vengono da pattino_aggressive.py; un pattino con altre misure avrà le sue.
+ */
+const WHEEL_CONTACTS = [new Vector3(0, -0.164, 0.21), new Vector3(0, -0.164, -0.09)];
+
+/**
  * Personaggio caricato da GLB, con le animazioni fuse a mano: ogni fotogramma si chiede a
  * ogni clip la posa al suo tempo e le pose si mescolano con i pesi. Così ogni clip ha il suo
  * tempo (cicli, clip eseguite una volta e ferme in fondo) senza dipendere dai gruppi di
@@ -33,6 +39,9 @@ export class Avatar {
 
   /** Ossa dello scheletro per nome (i nodi che le animazioni muovono). */
   readonly bones = new Map<string, TransformNode>();
+
+  /** I due pattini: il piede e i punti che toccano terra, nel suo spazio. */
+  private readonly skates: { foot: TransformNode; contacts: Vector3[] }[] = [];
 
   private constructor(readonly root: AbstractMesh) {}
 
@@ -49,6 +58,17 @@ export class Avatar {
         const node = bone.getTransformNode();
         if (node instanceof TransformNode) avatar.bones.set(bone.name, node);
       }
+    }
+    for (const name of ["foot_l", "foot_r"]) {
+      const foot = avatar.bones.get(name);
+      if (!foot) continue;
+      const world = refreshWorldMatrix(foot);
+      const toFoot = Matrix.Invert(world);
+      const contacts = WHEEL_CONTACTS.map((offset) => {
+        const point = Vector3.TransformNormal(offset, avatar.root.getWorldMatrix()).add(world.getTranslation());
+        return Vector3.TransformCoordinates(point, toFoot);
+      });
+      avatar.skates.push({ foot, contacts });
     }
     const index = new Map<string, number>();
     for (const group of result.animationGroups) {
@@ -79,6 +99,19 @@ export class Avatar {
 
   duration(name: string): number {
     return this.clips.get(name)?.duration ?? 0;
+  }
+
+  /** Quota del punto più basso dei pattini nella posa attuale, rispetto a un piano (m, negativa se affonda). */
+  skateHeight(origin: Vector3, up: Vector3): number {
+    let lowest = Number.POSITIVE_INFINITY;
+    for (const { foot, contacts } of this.skates) {
+      const world = refreshWorldMatrix(foot);
+      for (const contact of contacts) {
+        Vector3.TransformCoordinatesToRef(contact, world, this.v);
+        lowest = Math.min(lowest, Vector3.Dot(this.v.subtractInPlace(origin), up));
+      }
+    }
+    return lowest;
   }
 
   /** Mescola le clip: per ciascuna peso e tempo (s, già riportato dentro la clip). */
@@ -117,4 +150,10 @@ export class Avatar {
       }
     }
   }
+}
+
+/** La matrice di un nodo appena mosso, ricalcolata con tutti i nodi sopra di lui. */
+function refreshWorldMatrix(node: TransformNode): Matrix {
+  if (node.parent instanceof TransformNode) refreshWorldMatrix(node.parent);
+  return node.computeWorldMatrix(true);
 }

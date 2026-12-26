@@ -35,7 +35,7 @@ CLIPS = {"idle", "glide_slow", "glide_fast", "glide_fakie", "push", "push_fakie"
          "jump_charge_fakie", "air", "air_fakie", "land_impact", "land_recover", "soul"}
 
 # gradi di apertura delle braccia (sinistra, destra), dove le maniche entrerebbero nelle cosce (controlla_vestiti.py)
-OPEN_ARMS = {"push": (17, 17), "jump_charge": (18, 18), "jump_charge_fakie": (4, 44), "land_impact": (8, 8), "land_recover": (8, 8)}
+OPEN_ARMS = {"push": (17, 17), "jump_charge": (18, 18), "jump_charge_fakie": (4, 56), "land_impact": (8, 8), "land_recover": (8, 8)}
 
 COLORS = {
     "pelle": "#D09A74", "capelli": "#35231F", "barba": "#67483A", "occhi": "#17100F", "labbra": "#B0705A",

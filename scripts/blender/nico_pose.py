@@ -51,13 +51,10 @@ def mirror_name(n):
     return n
 
 
-def mirror_pose(pose, keep=()):
-    """Specchia sinistra/destra; le ossa in keep restano come sono (es. testa girata sempre a sinistra)."""
+def mirror_pose(pose):
+    """Specchia sinistra/destra."""
     out = {}
     for name, val in pose.items():
-        if name in keep:
-            out[name] = val
-            continue
         m = mirror_name(name)
         if isinstance(val, dict):
             nv = {}
@@ -141,6 +138,41 @@ def apply_pose(arm, pose, frame):
         pb.keyframe_insert("location", frame=frame)
 
 
+FAKIE_SHOULDERS = 55.0  # in fakie: angolo tra spalle e fianchi visto dall'alto (gradi, a sinistra; ADR 0015: 50-60)
+SPINE_TWIST = {"spine": 0.3, "chest": 0.7}  # come la torsione si distribuisce lungo la schiena
+
+
+def shoulder_angle(arm, pose):
+    """Angolo tra la linea delle spalle e quella dei fianchi visto dall'alto, con la schiena in questa posa (gradi)."""
+    turns = {bone: to_quat(*(r * share for r in _split(val)[0])) for name, val in pose.items()
+             if not name.startswith(("foot_ik", "forearm")) for bone, share in BONE_MAP[name]}
+
+    def head(bone):
+        point = bone.head_local.copy()
+        parent = bone.parent
+        while parent is not None:  # ogni osso sopra gira attorno al suo attacco, con gli assi del personaggio
+            if parent.name in turns:
+                point = parent.head_local + turns[parent.name] @ (point - parent.head_local)
+            parent = parent.parent
+        return point
+
+    def heading(part):
+        line = head(arm.data.bones[f"{part}_l"]) - head(arm.data.bones[f"{part}_r"])
+        return math.atan2(line.y, line.x)
+    return math.degrees(heading("upperarm") - heading("thigh"))
+
+
+def turn_shoulders(arm, pose, angle):
+    """La stessa posa con la schiena torta finché le spalle fanno `angle` gradi con i fianchi."""
+    out = dict(pose)
+    for _ in range(12):
+        missing = angle - shoulder_angle(arm, out)
+        for name, share in SPINE_TWIST.items():
+            x, y, z = _split(out.get(name, (0, 0, 0)))[0]
+            out[name] = (x, y, z + missing * share)
+    return out
+
+
 def action_fcurves(act):
     for layer in act.layers:
         for strip in layer.strips:
@@ -163,6 +195,51 @@ def _split(val):
     if isinstance(val, dict):
         return tuple(val.get("rot", (0, 0, 0))), val.get("loc")
     return tuple(val), None
+
+
+def _slopes(ts, vs, period):
+    """Pendenze monotone (Fritsch-Carlson) nelle chiavi: il movimento le attraversa senza fermarsi e senza superarle."""
+    n = len(ts)
+    h = [ts[i + 1] - ts[i] for i in range(n - 1)]
+    d = [(vs[i + 1] - vs[i]) / h[i] for i in range(n - 1)]
+    out = []
+    for i in range(n):
+        if period > 0 and i in (0, n - 1):
+            d0, d1, h0, h1 = d[-1], d[0], h[-1], h[0]
+        elif i in (0, n - 1):
+            out.append(0.0)
+            continue
+        else:
+            d0, d1, h0, h1 = d[i - 1], d[i], h[i - 1], h[i]
+        w0, w1 = 2 * h1 + h0, h1 + 2 * h0
+        out.append((w0 + w1) / (w0 / d0 + w1 / d1) if d0 * d1 > 0 else 0.0)
+    return out
+
+
+def flowing(keys, period, step=1):
+    """Le pose chiave ricampionate con curve continue anche nella velocità, invece di una sosta a ogni chiave."""
+    ks = sorted(keys, key=lambda k: k[0]) + ([(period, keys[0][1])] if period > 0 else [])
+    ts = [f for f, _ in ks]
+    curves = {}
+    for name in {n for _, p in ks for n in p}:
+        values = [_split(p.get(name, (0, 0, 0))) for _, p in ks]
+        place = next((loc for _, loc in values if loc is not None), None)
+        parts = [[rot[i] for rot, _ in values] for i in range(3)]
+        if place is not None:
+            parts += [[(loc or place)[i] for _, loc in values] for i in range(3)]
+        curves[name] = [(vs, _slopes(ts, vs, period)) for vs in parts]
+    out = []
+    for f in range(0, int(ts[-1]) + (0 if period > 0 else 1), step):
+        i = next(i for i in range(len(ts) - 1) if f <= ts[i + 1])
+        h = ts[i + 1] - ts[i]
+        u = (f - ts[i]) / h
+        pose = {}
+        for name, parts in curves.items():
+            v = tuple(vs[i] * (1 + 2 * u) * (1 - u) ** 2 + m[i] * h * u * (1 - u) ** 2
+                      + vs[i + 1] * u * u * (3 - 2 * u) - m[i + 1] * h * u * u * (1 - u) for vs, m in parts)
+            pose[name] = {"rot": v[:3], "loc": v[3:]} if len(v) > 3 else v
+        out.append((f, pose))
+    return out
 
 
 def _sample(keys, t, period):
@@ -217,13 +294,21 @@ def follow_through(keys, period, step=2):
     return dense
 
 
-def make_action(arm, name, keys, period=0):
-    """keys: lista di (frame, posa). Con period > 0 è un ciclo: al frame period torna la prima posa."""
+def make_action(arm, name, keys, period=0, flow=False, shoulders=None):
+    """keys: lista di (frame, posa). Con period > 0 è un ciclo: al frame period torna la prima posa.
+
+    flow: il movimento attraversa le pose chiave senza fermarsi (flowing); è il modo delle animazioni rifinite.
+    shoulders: angolo delle spalle rispetto ai fianchi, tenuto per tutta l'animazione (turn_shoulders).
+    """
     loop = period > 0
     act = bpy.data.actions.new(name)
     act.use_fake_user = True
     arm.animation_data.action = act
-    keys = follow_through(keys, period)
+    if flow:
+        keys = flowing(keys, period)
+    keys = follow_through(keys, period, step=1 if flow else 2)
+    if shoulders is not None:
+        keys = [(f, turn_shoulders(arm, pose, shoulders)) for f, pose in keys]
     if loop:
         keys = list(keys) + [(period, keys[0][1])]
     for frame, pose in keys:
@@ -283,7 +368,7 @@ def build_animations(arm):
                 out[k] = {"rot": rot, "loc": loc} if loc else rot
         return out
 
-    # idle: peso che passa da un pattino all'altro, braccia che seguono, sguardo che si guarda intorno
+    # idle_pose: base delle varianti da fermo del catalogo
     def idle_pose(breath, sway, look, arm):
         return add(merge(base, {
             "hips": {"loc": (0.03 * sway, 0.005 * arm, -0.06 - 0.01 * breath - 0.012 * abs(sway)), "rot": (0, -3 * sway, 4 * look)},
@@ -293,9 +378,20 @@ def build_animations(arm):
             "upper_arm.L": (-6 + 7 * arm, 33 - 2 * breath - 3 * sway, 0), "upper_arm.R": (-6 - 7 * arm, -33 + 2 * breath - 3 * sway, 0),
             "forearm.L": (-24 - 8 * max(arm, 0), 0, 0), "forearm.R": (-24 - 8 * max(-arm, 0), 0, 0),
         }), torso(18 * look))
-    make_action(arm, "idle", [(0, idle_pose(0, 0, 0, 0)), (30, idle_pose(1, 1, 0.4, 0.6)), (60, idle_pose(0, 0.6, 1, 0.2)),
-                              (95, idle_pose(1, -1, 0.1, -0.7)), (130, idle_pose(0, -0.7, -0.9, -0.2)),
-                              (155, idle_pose(1, -0.2, -0.3, 0.3))], 180)
+
+    # idle: due respiri mentre il peso passa piano da un pattino all'altro. Onde pure: niente soste né scatti.
+    def resting(phase):
+        a = 2 * math.pi * phase
+        breath, sway, late = math.sin(2 * a), math.sin(a), math.sin(a - 0.7)  # la testa e le braccia arrivano dopo
+        return merge(base, {
+            "hips": {"loc": (0.022 * sway, 0.004 * math.cos(a), -0.062 - 0.003 * breath - 0.005 * sway * sway), "rot": (2, -2.2 * sway, 1.5 * late)},
+            "spine": (5 - 0.6 * breath, 1.4 * sway, 0), "chest": (4 - 1.8 * breath, 1.0 * sway, -1.0 * late),
+            "neck": (-4 + 0.8 * breath, -0.4 * late, 0), "head": (-6 + 1.2 * breath, -0.6 * late, 2.5 * late),
+            "shoulder.L": (0, -1.8 * breath, 0), "shoulder.R": (0, 1.8 * breath, 0),
+            "upper_arm.L": (-5 + 1.2 * late, 33 - 1.0 * breath, 0), "upper_arm.R": (-5 - 1.2 * late, -33 + 1.0 * breath, 0),
+            "forearm.L": (-27 - 1.5 * breath, 0, 0), "forearm.R": (-27 - 1.5 * breath, 0, 0),
+        })
+    make_action(arm, "idle", [(f, resting(f / 210)) for f in range(0, 210, 5)], 210, flow=True)
 
     # glide: scorre basso e sciolto, braccia un po' avanti e larghe che si aggiustano di continuo
     def glide_pose(b, look=0.0, a=0.0):
@@ -309,67 +405,77 @@ def build_animations(arm):
         }, feet(0.115, -0.11, -0.115, 0.10, 8, -12)), torso(8 * a + 14 * look, 0, -3 * b))
 
     # glide_fakie: va all'indietro guardando oltre la spalla sinistra
-    look_back = {"chest": (2, 0, 22), "neck": (-6, 0, 22), "head": (-8, 4, 30)}
+    look_back = {"chest": (2, 0, 22), "neck": (-6, 0, 30), "head": (-8, 4, 40)}
 
     def glide_fakie_pose(b):
         return merge(glide_pose(b, 0, 0.5 * b), look_back, {"spine": (10, 0, 8)}, feet(0.115, -0.08, -0.115, 0.08, 8, -12))
     make_action(arm, "glide_fakie", [(0, glide_fakie_pose(0)), (30, glide_fakie_pose(1)), (60, glide_fakie_pose(0)),
-                                     (90, glide_fakie_pose(-1))], 120)
+                                     (90, glide_fakie_pose(-1))], 120, shoulders=FAKIE_SHOULDERS)
 
-    # push: spinta del destro (0-20) e del sinistro (20-40, specchiata). Come nel pattinaggio di velocità
-    # il braccio dal lato della gamba che spinge va fuori e indietro, l'altro attraversa davanti al petto;
-    # le spalle ruotano con le braccia, la testa resta avanti.
+    # push: spinta del destro (0-20) e del sinistro (20-40, specchiata). Il pattino che spinge parte da sotto il
+    # corpo, va in fuori e indietro restando a terra, si stacca e rientra da dietro fin dove porterà il peso;
+    # l'altro resta fermo. Il bacino sta sopra il pattino d'appoggio. Le braccia vanno al contrario delle gambe:
+    # dal lato che spinge il braccio viene avanti, e le spalle girano con lui.
+    support = {"loc": (0.090, -0.03, 0.17), "rot": (0, 0, 4)}
+
     def push_half():
-        sup = {"loc": (0.10, -0.03, 0.17), "rot": (0, 0, 4)}
+        def key(foot, x, z, swing, lean=0.0):
+            """swing: 0 braccia pari, 1 braccio destro tutto avanti e sinistro tutto indietro."""
+            return {
+                "hips": {"loc": (x, 0.045, z), "rot": (16 + lean, -3 * swing, -4 * swing)},
+                "spine": (13 + lean, 2 * swing, 6 * swing), "chest": (7, 1 * swing, 8 * swing),
+                "neck": (-12, 0, -5 * swing), "head": (-14 - lean, 0, -5 * swing),
+                "shoulder.L": (0, 0, 4 * swing), "shoulder.R": (0, 0, 4 * swing),
+                "upper_arm.L": (-14 + 34 * swing, 24, -4), "upper_arm.R": (-14 - 30 * swing, -24, 4 + 8 * swing),
+                "forearm.L": (-42 + 12 * swing, 0, 0), "forearm.R": (-42 - 18 * swing, 0, 0),
+                "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
+                "foot_ik.L": support, "foot_ik.R": foot,
+            }
 
-        def key(hx, hz, roll, yaw, twist, arm_l, fore_l, arm_r, fore_r, prot, foot_r):
-            # il gomito del braccio che attraversa si chiude verso il centro del corpo (rotazione attorno a Z)
-            return add({
-                "hips": {"loc": (hx, 0.04, hz), "rot": (22, roll, yaw)},
-                "spine": (20, 0, 0), "chest": (10, 0, 0), "neck": (-16, 0, 0), "head": (-18, 0, 0),
-                "shoulder.L": (0, 0, -8 * prot), "shoulder.R": (0, 0, -6 * prot),
-                "upper_arm.L": arm_l, "upper_arm.R": arm_r,
-                "forearm.L": (fore_l, 0, -50 * prot), "forearm.R": (fore_r, 0, 0),
-                "hand.L": (0, 0, 12), "hand.R": (0, 0, -12),
-                "foot_ik.L": sup, "foot_ik.R": foot_r,
-            }, torso(twist, 0, 3 * roll))
-        k0 = key(0.03, -0.19, -1, 3, -4, (-24, 30, -10), -46, (10, -24, 0), -26, 0.3,
-                 {"loc": (-0.13, 0.03, 0.17), "rot": (0, 8, -22)})
-        k1 = key(0.055, -0.215, -3, 8, -12, (-36, 30, -22), -64, (30, 10, 0), -30, 0.8,
-                 {"loc": (-0.215, 0.16, 0.17), "rot": (0, 11, -28)})
-        k2 = key(0.06, -0.22, -4, 10, -18, (-40, 28, -26), -72, (40, 16, 2), -26, 1.0,
-                 {"loc": (-0.27, 0.25, 0.18), "rot": (-10, 12, -31)})
-        k3 = key(0.04, -0.20, -2, 5, -8, (-28, 30, -14), -56, (18, -8, 0), -34, 0.5,
-                 {"loc": (-0.20, 0.17, 0.26), "rot": (-6, 0, -18)})
-        k4 = key(0.0, -0.18, 0, 0, 2, (-10, 32, 0), -36, (-12, -30, 6), -38, 0.0,
-                 {"loc": (-0.13, 0.04, 0.21), "rot": (0, 0, -8)})
-        return [(0, k0), (6, k1), (9, k2), (14, k3), (18, k4)]
+        def foot(x, y, z, pitch, roll, yaw):
+            return {"loc": (x, y, z), "rot": (pitch, roll, yaw)}
+        return [
+            (0, key(foot(-0.090, -0.03, 0.17, 0, 0, -4), 0.0, -0.175, 0.0)),
+            (4, key(foot(-0.120, 0.02, 0.17, 0, 5, -14), 0.040, -0.200, 0.45, 1)),
+            (8, key(foot(-0.220, 0.14, 0.17, 0, 10, -27), 0.066, -0.212, 0.90, 2)),
+            (11, key(foot(-0.280, 0.235, 0.182, -7, 11, -31), 0.072, -0.205, 1.0, 1)),
+            (14, key(foot(-0.215, 0.180, 0.245, -4, 3, -20), 0.060, -0.191, 0.72)),
+            (17, key(foot(-0.118, 0.020, 0.205, 0, 0, -8), 0.032, -0.179, 0.32)),
+            (19, key(foot(-0.093, -0.024, 0.174, 0, 0, -5), 0.011, -0.175, 0.10)),
+        ]
 
     half = push_half()
     keys = half + [(f + 20, mirror_pose(p)) for f, p in half]
-    make_action(arm, "push", keys, 40)
+    make_action(arm, "push", keys, 40, flow=True)
 
-    # push_fakie: spinte a C all'indietro, testa sempre oltre la spalla sinistra, braccia che bilanciano
-    def fakie_half():
-        torso_b = merge(look_back, {"spine": (12, 0, 8)})
-        k0 = merge(torso_b, {"hips": {"loc": (0.03, 0, -0.16), "rot": (8, 0, 0)}, "upper_arm.L": (-14, 22, -4),
-                             "upper_arm.R": (-10, -26, 4), "forearm.L": (-36, 0, 0), "forearm.R": (-32, 0, 0)},
-                   feet(0.10, 0.02, -0.12, -0.02, 4, -4))
-        k1 = merge(torso_b, {"hips": {"loc": (0.06, 0.0, -0.20), "rot": (8, -3, 0)}, "upper_arm.L": (-30, 12, -16),
-                             "upper_arm.R": (12, 4, 0), "forearm.L": (-56, 0, 0), "forearm.R": (-18, 0, 0)},
-                   feet(0.10, 0.02, -0.30, -0.16, 4, 28, rz=0.17, rrot=(0, -12, 28)))
-        k2 = merge(torso_b, {"hips": {"loc": (0.05, 0.0, -0.19), "rot": (8, -2, 0)}, "upper_arm.L": (-24, 16, -10),
-                             "upper_arm.R": (4, -6, 0), "forearm.L": (-48, 0, 0), "forearm.R": (-24, 0, 0)},
-                   feet(0.10, 0.02, -0.24, 0.02, 4, 10, rz=0.22, rrot=(0, -6, 10)))
-        k3 = merge(torso_b, {"hips": {"loc": (0.0, 0, -0.17), "rot": (8, 0, 0)}, "upper_arm.L": (-10, 24, -2),
-                             "upper_arm.R": (-12, -26, 4), "forearm.L": (-34, 0, 0), "forearm.R": (-34, 0, 0)},
-                   feet(0.10, 0.02, -0.12, 0.0, 4, -4, rz=0.19))
-        return [(0, k0), (7, k1), (13, k2), (18, k3)]
+    # push_fakie: spinte a C all'indietro (destro 0-22, sinistro 22-44). Tutti e due i pattini restano a terra: quello che
+    # spinge apre il tallone, va in fuori e in avanti, poi rientra a punta aperta; l'altro porta il peso. Lo sguardo resta
+    # oltre la spalla sinistra; il braccio sinistro, dietro, e il destro, davanti, bilanciano.
+    fakie_support = {"loc": (0.095, 0.0, 0.17), "rot": (0, 0, 3)}
 
-    half = fakie_half()
-    keep = ("chest", "neck", "head", "spine")
-    keys = half + [(f + 20, mirror_pose(p, keep)) for f, p in half]
-    make_action(arm, "push_fakie", keys, 40)
+    def fakie_half(side=1):
+        """side: 1 spinge il destro, -1 il sinistro (le gambe si specchiano, busto e braccia no)."""
+        def key(x, y, roll, yaw, hx, hz, push):
+            legs = {"hips": {"loc": (hx, 0.01, hz), "rot": (10, -2.5 * push, 0)},
+                    "foot_ik.L": fakie_support, "foot_ik.R": {"loc": (x, y, 0.17), "rot": (0, roll, yaw)}}
+            p = side * push
+            return merge(legs if side > 0 else mirror_pose(legs), look_back, {
+                "spine": (11 + push, 1.5 * p, 8),
+                "upper_arm.L": (4 + 7 * p, 18 - 3 * push, 6), "forearm.L": (-36 - 5 * p, 0, 0),
+                "upper_arm.R": (-32 - 8 * p, -20 + 3 * push, 6), "forearm.R": (-40 + 5 * p, 0, 0),
+                "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
+            })
+        return [
+            (0, key(-0.095, 0.0, 0, -3, 0.0, -0.160, 0.0)),
+            (4, key(-0.140, -0.010, 5, 16, 0.034, -0.182, 0.5)),
+            (8, key(-0.235, -0.070, 10, 26, 0.056, -0.198, 1.0)),
+            (12, key(-0.270, -0.150, 8, 6, 0.058, -0.198, 1.0)),
+            (16, key(-0.195, -0.130, 3, -18, 0.044, -0.182, 0.6)),
+            (20, key(-0.108, -0.025, 0, -10, 0.014, -0.164, 0.12)),
+        ]
+
+    keys = fakie_half() + [(f + 22, p) for f, p in fakie_half(-1)]
+    make_action(arm, "push_fakie", keys, 44, flow=True, shoulders=FAKIE_SHOULDERS)
 
     # brake: frenata a T, destro trascinato di traverso; busto dritto, braccia larghe che bilanciano
     def brake_pose(j):
@@ -390,7 +496,7 @@ def build_animations(arm):
             "forearm.L": (-30, 0, 0), "forearm.R": (-38, 0, 0),
         }, look_back, feet(0.07, 0.08, -0.02, -0.27, 4, -84, rz=0.17, rrot=(0, -8, -84)))
     make_action(arm, "brake_fakie", [(0, brake_fakie_pose(0)), (5, brake_fakie_pose(1)), (10, brake_fakie_pose(-0.5)),
-                                     (15, brake_fakie_pose(0.8))], 20)
+                                     (15, brake_fakie_pose(0.8))], 20, shoulders=FAKIE_SHOULDERS)
 
     # crouch: carica del salto. Accosciato a fondo, busto avanti, braccia basse davanti che caricano
     def crouch_pose(c):

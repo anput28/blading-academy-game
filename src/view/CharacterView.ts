@@ -8,7 +8,7 @@ import type { Skater } from "../sim/skater/Skater";
 import { travelRight } from "../sim/skater/states/grinding";
 import type { Avatar } from "./avatar";
 import { Ragdoll } from "./ragdoll";
-import { ANIMATION_TUNING, chooseClips, ClipMixer, CLIPS, type ClipName, ONE_SHOT } from "./characterAnimation";
+import { ANIMATION_TUNING, chooseClips, ClipMixer, CLIPS, type ClipName, FROM_START, MIN_WEIGHT, ONE_SHOT, RESTART_WEIGHT } from "./characterAnimation";
 
 const GRIND_LEAN = 0.35; // inclinazione sul grind con equilibrio al limite (rad)
 const RAGDOLL_SPEED_KEPT = 0.8; // velocità conservata dal corpo che cade
@@ -83,6 +83,16 @@ export class CharacterView implements GameModule {
     this.body.rotation.x = grind ? grind.balance.value * GRIND_LEAN : 0;
 
     this.animate(dt);
+    this.keepSkatesAboveGround(dt);
+  }
+
+  /** Fondendo due pose, le gambe possono allungarsi più di tutte e due: il corpo si alza di quanto i pattini affonderebbero. */
+  private keepSkatesAboveGround(dt: number): void {
+    const s = this.skater;
+    const lift = this.body.position.y;
+    this.body.position.y = 0;
+    if (s.state === "rolling") this.body.position.y = Math.max(0, -this.avatar.skateHeight(s.feet, s.up));
+    else this.body.position.y = lift * Math.exp(-dt / ANIMATION_TUNING.fade); // staccandosi da terra torna a zero piano
   }
 
   private animate(dt: number): void {
@@ -97,7 +107,11 @@ export class CharacterView implements GameModule {
       jumpCharge: s.jumpChargeRatio,
       sinceLanding: this.sinceLanding,
     });
-    this.mixer.update(dt, targets, ANIMATION_TUNING.fade);
+    for (const clip of FROM_START) {
+      if (targets.weights[clip] && this.mixer.weights[clip] < RESTART_WEIGHT) this.times[clip] = 0;
+    }
+    const landing = this.sinceLanding < ANIMATION_TUNING.landHold;
+    this.mixer.update(dt, targets, landing ? ANIMATION_TUNING.landFade : ANIMATION_TUNING.fade);
     const entries = [];
     for (const clip of CLIPS) {
       const weight = this.mixer.weights[clip];
@@ -105,7 +119,7 @@ export class CharacterView implements GameModule {
       if (duration <= 0) continue;
       const t = this.times[clip] + dt * (targets.speeds[clip] ?? 1);
       this.times[clip] = ONE_SHOT.has(clip) ? Math.min(t, duration) : t % duration;
-      if (weight > 1e-3) entries.push({ name: clip, weight, time: this.times[clip] });
+      if (weight > MIN_WEIGHT) entries.push({ name: clip, weight, time: this.times[clip] });
     }
     this.avatar.pose(entries);
   }

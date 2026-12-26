@@ -24,6 +24,9 @@ describe("animazioni del personaggio", () => {
     const fast = chooseClips({ ...base, speed: 8, drive: { kind: "push", amount: 1 } });
     expect(slow.weights).toEqual({ push: 1 });
     expect(fast.speeds.push!).toBeGreaterThan(slow.speeds.push!);
+    const fakie = [0, 4, 8].map((speed) => chooseClips({ ...base, speed, fakie: true, drive: { kind: "push", amount: 1 } }).speeds.push_fakie!);
+    expect(fakie[1]).toBeGreaterThan(fakie[0]);
+    expect(fakie[2]).toBeGreaterThan(fakie[1]);
   });
 
   it("la frenata si fonde secondo il comando, la carica accovaccia", () => {
@@ -53,5 +56,16 @@ describe("animazioni del personaggio", () => {
     expect(mixer.dominant).toBe("idle");
     for (let i = 0; i < 40; i++) mixer.update(0.05, { weights: { push: 1 }, speeds: {} }, 0.2);
     expect(mixer.dominant).toBe("push");
+  });
+
+  it("un passaggio parte piano invece che di colpo, e dura uguale a 30 e a 120 fps", () => {
+    const after = (seconds: number, fps: number) => {
+      const mixer = new ClipMixer("idle");
+      for (let i = 0; i < Math.round(seconds * fps); i++) mixer.update(1 / fps, { weights: { push: 1 }, speeds: {} }, 0.2);
+      return mixer.weights.push;
+    };
+    expect(after(1 / 60, 60)).toBeLessThan(after(2 / 60, 60) - after(1 / 60, 60));
+    expect(after(0.2, 30)).toBeCloseTo(after(0.2, 120), 1);
+    expect(after(1, 60)).toBeGreaterThan(0.99);
   });
 });

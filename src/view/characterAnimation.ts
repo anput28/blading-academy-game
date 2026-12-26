@@ -30,6 +30,16 @@ export type ClipName = (typeof CLIPS)[number];
 /** Si eseguono una volta dall'inizio, e restano ferme sull'ultimo fotogramma. */
 export const ONE_SHOT: ReadonlySet<ClipName> = new Set(["land_impact", "land_recover"]);
 
+/** Sotto questo peso un'animazione non si vede. */
+export const MIN_WEIGHT = 1e-3;
+
+/**
+ * Quando entrano ripartono dalla prima posa, con i pattini sotto il corpo. Se la spinta si riprende
+ * subito, mentre si vede ancora (sopra RESTART_WEIGHT), continua da dov'era: ripartire darebbe uno scatto.
+ */
+export const RESTART_WEIGHT = 0.02;
+export const FROM_START: ReadonlySet<ClipName> = new Set(["push", "push_fakie"]);
+
 /** Quello che serve per scegliere le animazioni: letto dalla simulazione. */
 export interface SkaterSnapshot {
   state: SkaterStateName;
@@ -46,6 +56,8 @@ export interface SkaterSnapshot {
 export const ANIMATION_TUNING = {
   /** Tempo di sfumatura tra un'animazione e l'altra (s). */
   fade: 0.18,
+  /** Lo stesso all'atterraggio: l'impatto si deve vedere subito (s). */
+  landFade: 0.12,
   /** Sotto questa velocità sta fermo (m/s). */
   idleSpeed: 0.5,
   /** Velocità della spinta a bassa e ad alta velocità. */
@@ -104,20 +116,25 @@ export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTarget
   return { weights, speeds };
 }
 
-/** Porta i pesi verso quelli voluti in un tempo di sfumatura; restano con somma 1. */
+/**
+ * Porta i pesi verso quelli voluti in un tempo di sfumatura; restano con somma 1. I pesi inseguono una
+ * media che a sua volta insegue quelli voluti: così un passaggio parte e finisce piano, senza strappi.
+ */
 export class ClipMixer {
   readonly weights: Record<ClipName, number>;
+  private readonly average: Record<ClipName, number>;
 
   constructor(initial: ClipName = "idle") {
     this.weights = Object.fromEntries(CLIPS.map((c) => [c, c === initial ? 1 : 0])) as Record<ClipName, number>;
+    this.average = { ...this.weights };
   }
 
   update(dt: number, targets: ClipTargets, fade: number): void {
-    const step = fade > 0 ? Math.min(1, dt / fade) : 1;
+    const step = fade > 0 ? 1 - Math.exp((-2 * dt) / fade) : 1;
     let total = 0;
     for (const clip of CLIPS) {
-      const w = this.weights[clip];
-      this.weights[clip] = w + ((targets.weights[clip] ?? 0) - w) * step;
+      this.average[clip] += ((targets.weights[clip] ?? 0) - this.average[clip]) * step;
+      this.weights[clip] += (this.average[clip] - this.weights[clip]) * step;
       total += this.weights[clip];
     }
     if (total > 0) for (const clip of CLIPS) this.weights[clip] /= total;

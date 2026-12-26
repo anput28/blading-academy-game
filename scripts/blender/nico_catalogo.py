@@ -8,7 +8,7 @@ passando le pose che ha già definito.
 
 import math
 
-from nico_pose import feet, make_action, merge, mirror_pose
+from nico_pose import FAKIE_SHOULDERS, feet, make_action, merge, mirror_pose
 
 
 def arms(l, r):
@@ -205,17 +205,17 @@ def build(arm, ns):
     make_action(arm, "land_sloppy", [(0, land_hit), (6, sl1), (14, sl2), (22, sl3), (36, glide0)])
 
     # varianti in fakie: le stesse, con busto e testa oltre la spalla
-    make_action(arm, "jump_charge_fakie", [(0, fakie(crouch_pose(0))), (20, fakie(crouch_pose(1)))], 40)
+    make_action(arm, "jump_charge_fakie", [(0, fakie(crouch_pose(0))), (20, fakie(crouch_pose(1)))], 40, shoulders=FAKIE_SHOULDERS)
     make_action(arm, "jump_takeoff_fakie", [(0, fakie(crouch_pose(1))), (4, fakie(take1)), (8, fakie(take2)),
-                                            (14, fakie(air_pose(0)))])
+                                            (14, fakie(air_pose(0)))], shoulders=FAKIE_SHOULDERS)
     make_action(arm, "air_fakie", [(0, fakie(air_pose(0))), (20, fakie(air_pose(1))), (40, fakie(air_pose(0))),
-                                   (60, fakie(air_pose(-1)))], 80)
+                                   (60, fakie(air_pose(-1)))], 80, shoulders=FAKIE_SHOULDERS)
     make_action(arm, "land_impact_fakie", [(0, fakie(land_hit)), (6, fakie(land1)),
-                                           (10, fakie(landed))])
+                                           (10, fakie(landed))], shoulders=FAKIE_SHOULDERS)
     make_action(arm, "land_recover_fakie", [(0, fakie(landed)), (8, fakie(ns["land2"])),
-                                            (20, fakie(glide0))])
+                                            (20, fakie(glide0))], shoulders=FAKIE_SHOULDERS)
     make_action(arm, "land_sloppy_fakie", [(0, fakie(land_hit)), (6, fakie(sl1)), (14, fakie(sl2)), (22, fakie(sl3)),
-                                           (36, fakie(glide0))])
+                                           (36, fakie(glide0))], shoulders=FAKIE_SHOULDERS)
 
     # drop: giù da un gradino senza saltare: le punte scendono, braccia larghe, ammortizza
     d1 = add(merge(glide0, hips(0, 0.02, -0.12, 12), arms((-30, -20, -10, -40), (-26, -20, -10, -44)),

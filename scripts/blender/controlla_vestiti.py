@@ -1,13 +1,16 @@
 """Misura quanto i pezzi di un personaggio si attraversano in tutte le sue animazioni.
 
-    blender -b assets-src/characters/angelo/angelo-stilizzato.blend --python scripts/blender/controlla_vestiti.py
+    blender -b assets-src/characters/angelo/angelo-stilizzato.blend --python scripts/blender/controlla_vestiti.py [-- push idle ...]
 
+Dopo `--` si possono indicare solo alcune animazioni, anche per dividere il lavoro in più processi.
 Per ogni animazione stampa la profondità massima (mm) e quanti vertici superano la tolleranza:
 - jeans: parte coperta dalla felpa a riposo che ne esce;
 - pattino: parte del pattino (gambale e scarpa) coperta dai jeans a riposo che ne esce;
 - orlo: vertici dei jeans coperti a riposo da felpa e orlo che restano scoperti (solo il numero);
 - braccia: mani, polsiere e maniche che entrano nei jeans.
 """
+
+import sys
 
 import bpy
 from mathutils import Vector
@@ -72,7 +75,8 @@ def main():
     exposed = set(uncovered(tree(("felpa", "orlo")), legs, waist))
     waist = [i for i in waist if i not in exposed]
     sleeve = [i for i, v in enumerate(bpy.data.objects["felpa"].data.vertices) if abs(v.co.x) > 0.27]
-    for action in sorted(bpy.data.actions, key=lambda a: a.name):
+    wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [a.name for a in bpy.data.actions]
+    for action in sorted((bpy.data.actions[name] for name in wanted), key=lambda a: a.name):
         rig.animation_data.action = action
         rig.animation_data.action_slot = action.slots[0]
         worst = {"jeans": (0.0, 0, 0), "pattino": (0.0, 0, 0), "braccia": (0.0, 0, 0)}

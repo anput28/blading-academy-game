@@ -3,13 +3,14 @@
  *
  *   npm run scatti -- foto <cartella>        le inquadrature fisse del luogo, sempre uguali
  *   npm run scatti -- personaggio <cartella> il personaggio da vicino: mezzo busto e pose, al sole e in ombra; le 6 pose estreme anche in un foglio
+ *   npm run scatti -- animazioni <cartella>  ogni animazione in una sequenza di immagini, un foglio per animazione, passaggi compresi
  *   npm run scatti -- fps <cartella>         come su uno schermo a 60 Hz: è la misura da riportare nei ticket
  *   npm run scatti -- fps-libero <cartella>  senza limite di fotogrammi: quanto margine resta
  *
  * Opzioni:
  *   --luogo test-park        un altro luogo (di base il Tombstoned)
  *   --personaggio capsula    la capsula di prova al posto del personaggio
- *   --solo sole              con `personaggio`, solo gli scatti il cui nome comincia così
+ *   --solo sole              con `personaggio` e `animazioni`, solo quelli il cui nome comincia così
  *   --indirizzo <url>        di base http://localhost:5173
  *
  * Serve `npm run dev` acceso. Chrome è avviato e chiuso da qui, con un profilo suo; se non è nella
@@ -45,19 +46,40 @@ interface View {
   target: number;
 }
 
+/** Un'animazione da vedere in movimento: i comandi, uno dopo l'altro, e gli istanti da fotografare. */
+interface Sequence {
+  name: string;
+  at: string;
+  /** Tasti tenuti premuti e per quanto (s). */
+  phases: { hold: string[]; seconds: number }[];
+  /** Primo scatto e distanza tra uno scatto e l'altro (s). */
+  from: number;
+  every: number;
+  /** Va all'indietro: la camera di gioco lo vede da davanti. */
+  fakie?: boolean;
+}
+
 interface Place {
   shots: Shot[];
   /** Partenze delle corse su cui si misurano gli fps. */
   runs: string[];
 }
 
+interface Crop {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 interface Page {
   js(expression: string): Promise<unknown>;
-  screenshot(file: string): Promise<void>;
+  /** L'intera finestra in PNG, oppure solo un riquadro: molto più veloce. */
+  screenshot(crop?: Crop): Promise<Buffer>;
   close(): Promise<void>;
 }
 
-const MODES = ["foto", "personaggio", "fps", "fps-libero"];
+const MODES = ["foto", "personaggio", "animazioni", "fps", "fps-libero"];
 const RUN_SECONDS = 4;
 const LOST_MS = 25;
 
@@ -139,6 +161,20 @@ const SHEET_ROWS = [
   { view: "145", crop: { left: 575, top: 40, width: 770, height: 1000 } },
 ];
 
+const FRAMES = 9; // immagini per sequenza
+const SEQUENCES: Sequence[] = (() => {
+  const start = (speed: number) => place(...SUN, 0.12, 1, speed);
+  const startFakie = (speed: number) => place(...SUN, -0.12, -1, -speed); // stesso percorso, girato di spalle
+  const [push, back, free] = [["KeyW"], ["KeyS"], []];
+  return [
+    { name: "fermo", at: start(0), phases: [{ hold: free, seconds: 9 }], from: 1, every: 7 / 8 },
+    { name: "spinta", at: start(4), phases: [{ hold: push, seconds: 2.5 }], from: 0.7, every: 0.15 },
+    { name: "spinta-fakie", at: startFakie(4), phases: [{ hold: back, seconds: 2.5 }], from: 0.7, every: 0.17, fakie: true },
+    { name: "passaggi", at: start(0), phases: [{ hold: free, seconds: 0.5 }, { hold: push, seconds: 1.6 }, { hold: free, seconds: 0.6 }, { hold: back, seconds: 0.8 }, { hold: free, seconds: 1 }], from: 0.45, every: 0.4 },
+    { name: "passaggi-fakie", at: startFakie(0), phases: [{ hold: free, seconds: 0.5 }, { hold: back, seconds: 1.6 }, { hold: free, seconds: 0.6 }, { hold: push, seconds: 0.8 }, { hold: free, seconds: 1 }], from: 0.45, every: 0.4, fakie: true },
+  ];
+})();
+
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
@@ -149,13 +185,14 @@ const { positionals, values } = parseArgs({
   },
 });
 const [mode, out] = positionals;
-if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo) || (mode === "personaggio" && values.luogo !== "tombstoned")) {
+if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo) || (["personaggio", "animazioni"].includes(mode) && values.luogo !== "tombstoned")) {
   console.error(`Uso: npm run scatti -- <${MODES.join("|")}> <cartella> [--luogo ${Object.keys(PLACES).join("|")}] [--personaggio capsula] [--solo <nome>] [--indirizzo <url>]`);
   process.exit(1);
 }
-const chosen = ({ shot }: { shot: Shot }) => shot.name.startsWith(values.solo);
-if (values.solo && (mode !== "personaggio" || !PORTRAITS.some(chosen))) {
-  console.error(`--solo vale con "personaggio" e uno di questi nomi: ${PORTRAITS.map((p) => p.shot.name).join(", ")}`);
+const chosen = ({ name }: { name: string }) => name.startsWith(values.solo);
+const selectable = mode === "animazioni" ? SEQUENCES : mode === "personaggio" ? PORTRAITS.map((p) => p.shot) : [];
+if (values.solo && !selectable.some(chosen)) {
+  console.error(`--solo vale con "personaggio" e "animazioni" e uno dei loro nomi: ${selectable.map((s) => s.name).join(", ")}`);
   process.exit(1);
 }
 const url = new URL(values.indirizzo);
@@ -227,9 +264,10 @@ async function openGame(port: number, manualTime: boolean): Promise<Page> {
   await sleep(1500); // compilazione degli shader
   return {
     js,
-    async screenshot(file) {
-      const shot = await send("Page.captureScreenshot", { format: "png" });
-      writeFileSync(file, Buffer.from(shot.result.data, "base64"));
+    async screenshot(crop) {
+      const clip = crop && { x: crop.left, y: crop.top, width: crop.width, height: crop.height, scale: 1 };
+      const shot = await send("Page.captureScreenshot", { format: "png", clip, optimizeForSpeed: crop !== undefined });
+      return Buffer.from(shot.result.data, "base64");
     },
     async close() {
       await send("Page.close");
@@ -252,33 +290,81 @@ async function photos(page: Page, shots: readonly Shot[]): Promise<void> {
   for (const s of shots) {
     await stage(page, s, async () => {
       await page.js(`new Promise((r) => requestAnimationFrame(() => { advance(1); requestAnimationFrame(() => r(true)); }))`);
-      await page.screenshot(path.join(out, `${s.name}.png`));
+      writeFileSync(path.join(out, `${s.name}.png`), await page.screenshot());
     });
   }
 }
 
-/** Il personaggio da vicino, con una camera a parte: il tempo si ferma mentre gli si gira attorno. */
-async function portraits(page: Page): Promise<void> {
+/** Una camera a parte per guardare il personaggio da vicino. */
+async function addPortraitCamera(page: Page): Promise<void> {
   await page.js(`document.querySelector(".trick-hud").style.display = "none"; advance(30); { const follow = game.scene.activeCamera; window.portrait = new follow.constructor("ritratto", follow.position.clone(), game.scene);
     portrait.minZ = 0.05; window.follow = follow; } true`);
-  for (const { shot, views } of PORTRAITS.filter(chosen)) {
+}
+
+/** Un'immagine da un'inquadratura attorno al personaggio, con il tempo fermo. */
+async function portrait(page: Page, v: Omit<View, "name">, crop?: Crop): Promise<Buffer> {
+  await page.js(`new Promise((r) => requestAnimationFrame(() => { const s = game.skater, V = s.position.constructor;
+    const engine = game.scene.getEngine(), time = engine.getDeltaTime; engine.getDeltaTime = () => 0;
+    const a = Math.atan2(s.heading.x, s.heading.z) + ${v.angle} * Math.PI / 180;
+    const body = game.scene.getTransformNodeByName("ragdoll-pelvis")?.position, at = body ? new V(body.x, body.y - 0.5, body.z) : s.feet;
+    portrait.position = at.add(new V(Math.sin(a) * ${v.distance}, ${v.height}, Math.cos(a) * ${v.distance}));
+    portrait.setTarget(at.add(new V(0, ${v.target}, 0)));
+    game.scene.activeCamera = portrait; advance(1); game.scene.activeCamera = follow; engine.getDeltaTime = time;
+    requestAnimationFrame(() => r(true)); }))`);
+  return page.screenshot(crop);
+}
+
+/** Il personaggio da vicino, da più lati, in ogni posa. */
+async function portraits(page: Page): Promise<void> {
+  await addPortraitCamera(page);
+  for (const { shot, views } of PORTRAITS.filter(({ shot }) => chosen(shot))) {
     await stage(page, shot, async () => {
       await page.js(`{ const s = game.skater, V = s.position.constructor, up = new V(0, 1, 0), axes = [V.Cross(up, s.heading), up, s.heading];
         window.bending = game.scene.onBeforeActiveMeshesEvaluationObservable.add(() => { for (const [bone, angles] of Object.entries(${JSON.stringify(shot.bend ?? {})})) {
           const node = game.scene.getTransformNodeByName(bone); angles.forEach((a, i) => a && node.rotate(axes[i], a * Math.PI / 180, 1)); } }); } true`);
       for (const v of views) {
-        await page.js(`new Promise((r) => requestAnimationFrame(() => { const s = game.skater, V = s.position.constructor;
-          const engine = game.scene.getEngine(), time = engine.getDeltaTime; engine.getDeltaTime = () => 0;
-          const a = Math.atan2(s.heading.x, s.heading.z) + ${v.angle} * Math.PI / 180;
-          const body = game.scene.getTransformNodeByName("ragdoll-pelvis")?.position, at = body ? new V(body.x, body.y - 0.5, body.z) : s.feet;
-          portrait.position = at.add(new V(Math.sin(a) * ${v.distance}, ${v.height}, Math.cos(a) * ${v.distance}));
-          portrait.setTarget(at.add(new V(0, ${v.target}, 0)));
-          game.scene.activeCamera = portrait; advance(1); game.scene.activeCamera = follow; engine.getDeltaTime = time;
-          requestAnimationFrame(() => r(true)); }))`);
-        await page.screenshot(path.join(out, `${shot.name}-${v.name}.png`));
+        writeFileSync(path.join(out, `${shot.name}-${v.name}.png`), await portrait(page, v));
       }
       await page.js("game.scene.onBeforeActiveMeshesEvaluationObservable.remove(bending); true");
     });
+  }
+}
+
+/** Un foglio per sequenza: una colonna per istante; nelle righe la camera di gioco, il lato e il tre quarti da davanti. */
+async function sequences(page: Page): Promise<void> {
+  const [width, height] = [300, 390];
+  await addPortraitCamera(page);
+  for (const q of SEQUENCES.filter(chosen)) {
+    const rows = [
+      { ...SHEET_ROWS[0], angle: q.fakie ? 0 : 180, distance: 5, height: 2 },
+      { ...SHEET_ROWS[1], angle: 90, distance: 3.1, height: 1.1 },
+      { ...SHEET_ROWS[2], angle: 35, distance: 3.1, height: 1.5 },
+    ];
+    const tiles: { input: Buffer; left: number; top: number }[] = [];
+    const shots = Array.from({ length: FRAMES }, (_, i) => Math.round((q.from + i * q.every) * 60));
+    let frame = 0;
+    let end = 0;
+    await page.js(`{ ${q.at} } true`);
+    for (const { hold, seconds } of q.phases) {
+      end += Math.round(seconds * 60);
+      await page.js(`${hold.map((k) => key("keydown", k)).join("")} true`);
+      for (const at of [...shots.filter((n) => n >= frame && n < end), end]) {
+        await page.js(`advance(${at - frame}); true`);
+        frame = at;
+        if (at === end) break;
+        for (const [row, { crop, angle, distance, height: eye }] of rows.entries()) {
+          const image = await portrait(page, { angle, distance, height: eye, target: 0.85 }, crop);
+          const input = await sharp(image).resize(width, height).toBuffer();
+          tiles.push({ input, left: shots.indexOf(at) * width, top: row * height });
+        }
+      }
+      await page.js(`${hold.map((k) => key("keyup", k)).join("")} true`);
+    }
+    await sharp({ create: { width: FRAMES * width, height: rows.length * height, channels: 3, background: "#000" } })
+      .composite(tiles)
+      .jpeg({ quality: 90 })
+      .toFile(path.join(out, `${q.name}.jpg`));
+    console.log(q.name, `${tiles.length / rows.length} istanti, uno ogni ${q.every.toFixed(2)} s`);
   }
 }
 
@@ -355,13 +441,13 @@ chrome.once("error", (error) => {
   process.exit(1);
 });
 try {
-  const page = await openGame(port, mode === "foto" || mode === "personaggio");
+  const page = await openGame(port, !mode.startsWith("fps"));
   const { shots, runs } = PLACES[values.luogo];
   if (mode === "foto") await photos(page, shots);
   else if (mode === "personaggio") {
     await portraits(page);
     if (!values.solo) await poseSheet();
-  }
+  } else if (mode === "animazioni") await sequences(page);
   else {
     const result = await fps(page, runs);
     console.log(result);

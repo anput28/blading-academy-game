@@ -316,9 +316,9 @@ def build_clips(rig, clips, arms):
     """
     make = nico_pose.make_action
 
-    def wanted(arm, name, keys, period=0):
+    def wanted(arm, name, keys, period=0, **options):
         if name in clips:
-            make(arm, name, [(f, open_arms(pose, arms.get(name, (0, 0)))) for f, pose in keys], period)
+            make(arm, name, [(f, open_arms(pose, arms.get(name, (0, 0)))) for f, pose in keys], period, **options)
     nico_pose.make_action = wanted
     try:
         nico_pose.build_animations(rig)
