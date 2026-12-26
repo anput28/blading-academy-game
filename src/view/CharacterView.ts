@@ -5,12 +5,15 @@ import type { EventBus } from "../core/events";
 import type { GameModule } from "../core/module";
 import type { SkaterEvents } from "../sim/skater/events";
 import type { Skater } from "../sim/skater/Skater";
-import { travelRight } from "../sim/skater/states/grinding";
+import type { GrindContact } from "../sim/skater/states/grinding";
 import type { Avatar } from "./avatar";
 import { Ragdoll } from "./ragdoll";
-import { ANIMATION_TUNING, chooseClips, ClipMixer, CLIPS, type ClipName, FROM_START, MIN_WEIGHT, ONE_SHOT, RESTART_WEIGHT } from "./characterAnimation";
+import { ANIMATION_TUNING, chooseClips, ClipMixer, CLIPS, type ClipName, FROM_START, MIN_WEIGHT, type ObstacleSide, ONE_SHOT, RESTART_WEIGHT } from "./characterAnimation";
+import { obstacleSide, restOnTube, stanceOnRail } from "./grindStance";
 
 const GRIND_LEAN = 0.35; // inclinazione sul grind con equilibrio al limite (rad)
+const SETTLE_TIME = 0.28; // in quanto tempo il corpo si gira e si sposta agganciando o lasciando una curva (s)
+const SETTLE_MAX = 0.8; // oltre questa distanza non è un aggancio ma una ripartenza da un altro punto (m)
 const RAGDOLL_SPEED_KEPT = 0.8; // velocità conservata dal corpo che cade
 const RAGDOLL_TUMBLE = 0.5; // rotazione in avanti del corpo che cade, per m/s di velocità (rad/s)
 const RAGDOLL_TUMBLE_MAX = 4; // rotazione massima (rad/s)
@@ -18,7 +21,8 @@ const RAGDOLL_TUMBLE_MAX = 4; // rotazione massima (rad/s)
 /**
  * Lo skater con il suo personaggio (Angelo, scripts/blender/build_angelo.py): orientato come il
  * controller, con le animazioni scelte dallo stato della simulazione e fuse con i pesi.
- * In curva il corpo resta dritto; sul grind pende secondo l'equilibrio; cadendo diventa inerte.
+ * In curva il corpo resta dritto; sul grind guarda dove va e pende secondo l'equilibrio, con i pattini fermi
+ * sull'ostacolo; cadendo diventa inerte.
  */
 export class CharacterView implements GameModule {
   readonly name = "character-view";
@@ -29,6 +33,13 @@ export class CharacterView implements GameModule {
   private sinceJump = Number.POSITIVE_INFINITY;
   private sinceLanding = Number.POSITIVE_INFINITY;
   private ragdoll: Ragdoll | null = null;
+  /** La curva su cui sta e da che parte ha l'ostacolo: si decide all'aggancio. */
+  private grind: GrindContact | null = null;
+  private obstacle: ObstacleSide = "right";
+  /** Quanto il corpo pende a destra della marcia (rad). */
+  private lean = 0;
+  /** Scarto dalla posizione e dall'orientamento giusti nel momento dell'aggancio o dell'uscita: si azzera in SETTLE_TIME. */
+  private readonly settling = { time: Number.POSITIVE_INFINITY, shift: Vector3.Zero(), axis: Vector3.Up(), angle: 0 };
   /** Velocità dello skater all'ultimo fotogramma prima della caduta. */
   private readonly lastVelocity = Vector3.Zero();
 
@@ -75,6 +86,9 @@ export class CharacterView implements GameModule {
       this.ragdoll ??= this.startRagdoll();
       this.ragdoll.sync();
       this.avatar.followJoints();
+      this.grind = null;
+      this.lean = 0;
+      this.settling.time = Number.POSITIVE_INFINITY;
       return;
     }
     if (this.ragdoll) {
@@ -82,20 +96,60 @@ export class CharacterView implements GameModule {
       this.ragdoll = null;
     }
     this.lastVelocity.copyFrom(s.velocity);
-    this.root.position.copyFrom(s.feet);
     const grind = s.state === "grinding" ? s.grind : null;
-    // sul grind la posa Soul scivola sempre verso la sinistra del personaggio (sinistro avanti):
-    // il personaggio guarda a destra della marcia e l'animazione gira anche e busto verso dove si va
-    const ahead = grind ? travelRight(s, grind) : s.heading;
-    const right = Vector3.Cross(s.up, ahead).normalize();
-    const forward = Vector3.Cross(right, s.up).normalize();
-    Quaternion.RotationQuaternionFromAxisToRef(right, s.up, forward, this.root.rotationQuaternion!);
-
-    // equilibrio positivo = pende a destra della marcia, cioè in avanti per il personaggio
-    this.body.rotation.x = grind ? grind.balance.value * GRIND_LEAN : 0;
-
+    this.placeRoot(grind, dt);
+    this.body.rotation.z = 0;
     this.animate(dt);
     this.keepSkatesAboveGround(dt);
+    this.leanBody(grind, dt);
+  }
+
+  /** Il personaggio sullo skater; nel grind guarda sempre dove va, anche se è arrivato in fakie. */
+  private placeRoot(grind: GrindContact | null, dt: number): void {
+    const s = this.skater;
+    const { position, ahead } = grind
+      ? stanceOnRail(grind.rail, grind.s, grind.speed >= 0 ? 1 : -1)
+      : { position: s.feet, ahead: s.heading };
+    const right = Vector3.Cross(s.up, ahead).normalize();
+    const rotation = Quaternion.RotationQuaternionFromAxis(right, Vector3.Cross(ahead, right).normalize(), ahead);
+    if (grind && grind !== this.grind) this.obstacle = obstacleSide(s.world, s.feet, right, s.up);
+    if (grind) position.addInPlace(restOnTube(grind.rail, right, s.up, this.obstacle));
+    if (grind !== this.grind) {
+      this.startSettling(position, rotation, grind !== null, dt);
+      this.grind = grind;
+    }
+    const { shift, axis, angle } = this.settling;
+    this.settling.time += dt;
+    const u = Math.min(1, this.settling.time / SETTLE_TIME);
+    const left = 1 - u * u * (3 - 2 * u);
+    this.root.position.copyFrom(position).addInPlace(shift.scale(left));
+    Quaternion.RotationAxis(axis, angle * left).multiplyToRef(rotation, this.root.rotationQuaternion!);
+  }
+
+  /**
+   * La simulazione aggancia e lascia la curva in un istante: il corpo parte da dov'era e ci arriva piano. In fakie fa
+   * mezzo giro: verso sinistra, dove sta già guardando, e uscendo torna dalla stessa parte.
+   */
+  private startSettling(position: Vector3, rotation: Quaternion, entering: boolean, dt: number): void {
+    const shift = this.root.position.add(this.skater.velocity.scale(dt)).subtract(position);
+    if (shift.length() > SETTLE_MAX) {
+      this.settling.time = Number.POSITIVE_INFINITY;
+      return;
+    }
+    const turn = this.root.rotationQuaternion!.multiply(Quaternion.Inverse(rotation)).normalize();
+    const half = Math.acos(Math.min(1, Math.max(-1, turn.w)));
+    let angle = 2 * half;
+    let axis = angle > 1e-3 ? new Vector3(turn.x, turn.y, turn.z).normalize() : Vector3.Up();
+    if (angle > Math.PI) [angle, axis] = [2 * Math.PI - angle, axis.negate()];
+    const wrongWay = Vector3.Dot(axis, this.skater.up) > 0 !== entering;
+    if (angle > Math.PI * 0.9 && wrongWay) [angle, axis] = [2 * Math.PI - angle, axis.negate()];
+    Object.assign(this.settling, { time: 0, shift, axis, angle });
+  }
+
+  /** Equilibrio positivo = pende a destra della marcia. Pende il corpo, non i pattini: quelli restano appoggiati all'ostacolo. */
+  private leanBody(grind: GrindContact | null, dt: number): void {
+    this.lean = grind ? grind.balance.value * GRIND_LEAN : this.lean * Math.exp(-dt / ANIMATION_TUNING.takeoffFade);
+    if (Math.abs(this.lean) > 1e-3) this.avatar.keepingFeet(() => (this.body.rotation.z = -this.lean));
   }
 
   /** Fondendo due pose, le gambe possono allungarsi più di tutte e due: il corpo si alza di quanto i pattini affonderebbero. */
@@ -121,6 +175,7 @@ export class CharacterView implements GameModule {
       jumpCharge: s.jumpChargeRatio,
       sinceJump: this.sinceJump,
       sinceLanding: this.sinceLanding,
+      obstacle: this.obstacle,
     });
     for (const clip of FROM_START) {
       if (targets.weights[clip] && this.mixer.weights[clip] < RESTART_WEIGHT) this.times[clip] = 0;

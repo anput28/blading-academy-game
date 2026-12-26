@@ -4,6 +4,7 @@ import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { type Leg, plantFoot, refreshWorldMatrix } from "./legIk";
 
 /** Un'animazione del GLB, campionabile a qualunque tempo. */
 interface Clip {
@@ -49,6 +50,8 @@ export class Avatar {
   /** Le ossa intermedie, con l'articolazione che seguono e la sua rotazione a riposo. */
   private readonly halves: { half: TransformNode; joint: TransformNode; rest: Quaternion }[] = [];
 
+  private readonly legs: Leg[] = [];
+
   private constructor(readonly root: AbstractMesh) {}
 
   static async load(scene: Scene, url: string): Promise<Avatar> {
@@ -75,6 +78,10 @@ export class Avatar {
         return Vector3.TransformCoordinates(point, toFoot);
       });
       avatar.skates.push({ foot, contacts });
+    }
+    for (const side of ["l", "r"]) {
+      const [thigh, calf, foot] = ["thigh", "calf", "foot"].map((name) => avatar.bones.get(`${name}_${side}`));
+      if (thigh && calf && foot) avatar.legs.push({ thigh, calf, foot });
     }
     for (const [name, jointName] of HALF_BONES) {
       const [half, joint] = [avatar.bones.get(name), avatar.bones.get(jointName)];
@@ -118,6 +125,14 @@ export class Avatar {
     for (const { half, joint, rest } of this.halves) {
       Quaternion.SlerpToRef(rest, joint.rotationQuaternion!, 0.5, half.rotationQuaternion!);
     }
+  }
+
+  /** Muove il corpo con `move` lasciando i pattini dove sono: si piegano anche e ginocchia. */
+  keepingFeet(move: () => void): void {
+    const planted = this.legs.map(({ foot }) => refreshWorldMatrix(foot).clone());
+    move();
+    this.legs.forEach((leg, i) => plantFoot(leg, planted[i], this.root));
+    this.followJoints();
   }
 
   /** Quota del punto più basso dei pattini nella posa attuale, rispetto a un piano (m, negativa se affonda). */
@@ -169,10 +184,4 @@ export class Avatar {
       }
     }
   }
-}
-
-/** La matrice di un nodo appena mosso, ricalcolata con tutti i nodi sopra di lui. */
-function refreshWorldMatrix(node: TransformNode): Matrix {
-  if (node.parent instanceof TransformNode) refreshWorldMatrix(node.parent);
-  return node.computeWorldMatrix(true);
 }

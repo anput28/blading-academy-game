@@ -35,6 +35,11 @@ SHELL_LOW = 0.078  # fondo della scarpa, nascosto nella scocca
 BODY_BACK, BODY_FRONT = HEEL + 0.012, TIP - 0.007  # estremi della scocca
 PANEL_BACK, PANEL_FRONT = -0.126, -0.180  # incavo sui fianchi del telaio, davanti: dietro lo coprirebbe l'ala
 PANEL_LOW, PANEL_HIGH, PANEL_DEPTH = 0.0190, 0.0480, 0.0030
+# Dove il pattino tocca l'ostacolo nei grind: x verso l'esterno del piede e y dalla caviglia, z dal fondo delle ruote
+CONTACTS = {
+    "soul": (0.0535, 0.020, 0.0600),  # sotto l'ala esterna; il telaio passa accanto a un tubo di 5 cm senza entrarci
+    "groove": (-WALL_OUT, MIDDLE, AXLE_Z - BOSS + 0.010),  # nell'H-block, sullo spigolo interno del telaio
+}
 
 
 def spread(count, start, end):

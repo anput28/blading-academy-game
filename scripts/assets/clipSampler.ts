@@ -12,6 +12,8 @@ export interface Frame {
   gaze(): Vec3;
   /** Il punto più basso di un pattino (m). */
   skate(side: Side): Vec3;
+  /** Punti fitti su tutta la superficie di un pattino, per misurare quanto dista da un ostacolo (m). */
+  skateSurface(side: Side): Vec3[];
 }
 
 /** I fotogrammi di un'animazione del file, uno per ogni chiave, con lo scheletro in posa. */
@@ -24,6 +26,7 @@ export function framesOf(doc: Document, clip: string): Frame[] {
   const head = joints.findIndex((joint) => joint.getName() === "head");
   const headInverse: number[] = doc.getRoot().listSkins()[0].getInverseBindMatrices()!.getElement(head, []);
   const skates = { l: skatePoints(doc, "l"), r: skatePoints(doc, "r") };
+  const surfaces: Partial<Record<Side, Vec3[]>> = {};
   return Array.from({ length: count }, (_, i) => {
     for (const channel of channels) {
       const output = channel.getSampler()!.getOutput()!;
@@ -45,6 +48,10 @@ export function framesOf(doc: Document, clip: string): Frame[] {
         const matrix = matrices.get(`foot_${side}`)!;
         return skates[side].map((p) => transform(matrix, p)).reduce((low, p) => (p[1] < low[1] ? p : low));
       },
+      skateSurface: (side) => {
+        const matrix = matrices.get(`foot_${side}`)!;
+        return (surfaces[side] ??= skateSurfacePoints(doc, side)).map((p) => transform(matrix, p));
+      },
     };
   });
 }
@@ -65,21 +72,48 @@ export function gazeAngles(frame: Frame): { turn: number; up: number } {
 
 /** I vertici del pattino, nello spazio dell'osso del piede a cui sono fissati. */
 function skatePoints(doc: Document, side: Side): Vec3[] {
-  const skin = doc.getRoot().listSkins()[0];
-  const index = skin.listJoints().findIndex((joint) => joint.getName() === `foot_${side}`);
-  const inverse = skin.getInverseBindMatrices()!.getElement(index, []);
-  const primitives = doc.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives());
-  const points = primitives.flatMap((primitive) => [...rigidTo(primitive, index)]).map((p) => transform(inverse, p));
+  const points = skateVertices(doc, side).flatMap(({ vertices }) => [...vertices.values()]);
   if (points.length === 0) throw new Error(`nessun vertice fissato a foot_${side}`);
   return points;
 }
 
-function* rigidTo(primitive: Primitive, joint: number): Generator<Vec3> {
-  const [position, joints, weights] = ["POSITION", "JOINTS_0", "WEIGHTS_0"].map((name) => primitive.getAttribute(name)!);
-  for (let i = 0; i < position.getCount(); i++) {
-    const slot = joints.getElement<number[]>(i, []).indexOf(joint);
-    if (slot >= 0 && weights.getElement<number[]>(i, [])[slot] > 0.99) yield position.getElement<number[]>(i, []) as Vec3;
-  }
+const SURFACE_STEP = 0.004; // distanza massima tra due punti sulla superficie del pattino (m)
+
+/** Punti fitti sui triangoli del pattino: dove tocca un ostacolo spesso non c'è un vertice. */
+function skateSurfacePoints(doc: Document, side: Side): Vec3[] {
+  return skateVertices(doc, side).flatMap(({ primitive, vertices }) => {
+    const indices = primitive.getIndices()!.getArray()!;
+    const points: Vec3[] = [];
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => vertices.get(indices[i + k]));
+      if (!a || !b || !c) continue;
+      const longest = Math.max(...[[a, b], [b, c], [c, a]].map(([p, q]) => Math.hypot(...p.map((x, k) => x - q[k]))));
+      const n = Math.max(1, Math.ceil(longest / SURFACE_STEP));
+      for (let u = 0; u <= n; u++) {
+        for (let v = 0; v <= n - u; v++) points.push(a.map((x, k) => x + ((b[k] - x) * u + (c[k] - x) * v) / n) as Vec3);
+      }
+    }
+    return points;
+  });
+}
+
+/** Per ogni pezzo della mesh, i vertici fissati al piede (per indice), nello spazio del suo osso. */
+function skateVertices(doc: Document, side: Side): { primitive: Primitive; vertices: Map<number, Vec3> }[] {
+  const skin = doc.getRoot().listSkins()[0];
+  const index = skin.listJoints().findIndex((joint) => joint.getName() === `foot_${side}`);
+  const inverse = skin.getInverseBindMatrices()!.getElement(index, []);
+  const primitives = doc.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives());
+  return primitives.map((primitive) => {
+    const [position, joints, weights] = ["POSITION", "JOINTS_0", "WEIGHTS_0"].map((name) => primitive.getAttribute(name)!);
+    const vertices = new Map<number, Vec3>();
+    for (let i = 0; i < position.getCount(); i++) {
+      const slot = joints.getElement<number[]>(i, []).indexOf(index);
+      if (slot >= 0 && weights.getElement<number[]>(i, [])[slot] > 0.99) {
+        vertices.set(i, transform(inverse, position.getElement<number[]>(i, []) as Vec3));
+      }
+    }
+    return { primitive, vertices };
+  });
 }
 
 function transform(m: readonly number[], [x, y, z]: Vec3): Vec3 {

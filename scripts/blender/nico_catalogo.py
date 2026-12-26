@@ -301,16 +301,17 @@ def build(arm, ns):
 
     # ------------------------------------------------------------------ Grind (Soul)
     soul0 = soul_pose(0)
-    # entrata: le gambe si raccolgono, il busto gira verso la marcia, il sinistro va avanti verso il rail
-    ge1 = add(merge(air_pose(0), hips(0.02, 0.0, -0.14, 8, 2, 26),
-                    feet(0.26, 0.0, -0.08, 0.02, 0, 50, lz=0.32, rz=0.34, lrot=(0, -10, 2), rrot=(0, -14, 50))),
-              {"spine": (0, 0, 8), "chest": (0, 0, 8)})
-    soul_hover = merge(soul0, feet(0.46, 0.02, -0.04, 0.02, 0, 90, lz=0.23, rz=0.25, lrot=(0, -22, 4), rrot=(0, -26, 92)))
+    # entrata: le gambe si raccolgono, il busto gira verso l'ostacolo, il sinistro va avanti e di traverso
+    ge1 = add(merge(air_pose(0), hips(0.04, 0.05, -0.20, 10, 0, -20),
+                    feet(0.11, -0.28, -0.02, 0.04, lz=0.32, rz=0.30, lrot=(-14, -20, -45), rrot=(-4, 0, -3))),
+              {"spine": (0, 0, 2), "chest": (0, 0, 2)})
+    soul_hover = merge(soul0, {foot: {**soul0[foot], "loc": tuple(c + d for c, d in zip(soul0[foot]["loc"], (0, 0, 0.06)))}
+                               for foot in ("foot_ik.L", "foot_ik.R")})
     make_action(arm, "grind_entry", [(0, glide0), (6, ge1), (14, soul_hover)])
 
     def soul_lean(d, b):
-        """d > 0: sbilanciato verso il davanti del corpo; d < 0 verso il dietro. Le braccia compensano."""
-        return add(soul_pose(b), {"hips": {"rot": (14 * d, 0, 0)}, "spine": (12 * d, 0, 0), "head": (-8 * d, 0, 0)},
+        """d > 0: sbilanciato verso l'ostacolo, davanti al petto; d < 0 dalla parte opposta. Le braccia compensano."""
+        return add(soul_pose(b), {"hips": {"rot": (0, -14 * d, 0)}, "spine": (0, -12 * d, 0), "head": (0, 8 * d, 0)},
                    arms((-30 * -d + 6 * b, -10 + 10 * d, 0, -10), (-20 * -d - 6 * b, -10 + 10 * d, 0, -10)))
     make_action(arm, "soul_lean_front", [(0, soul_lean(1, 0)), (20, soul_lean(1, 1)), (40, soul_lean(1, -1))], 60)
     make_action(arm, "soul_lean_back", [(0, soul_lean(-1, 0)), (20, soul_lean(-1, 1)), (40, soul_lean(-1, -1))], 60)
@@ -325,7 +326,7 @@ def build(arm, ns):
 
     # alley_oop_soul: stessi piedi, ma corpo e sguardo girati dall'altra parte (verso il destro)
     # alley_oop_soul: stessi piedi, ma anche e busto girati dalla parte opposta alla marcia;
-    # la testa guarda oltre la spalla sinistra, lungo il rail, verso dove si va
+    # la testa guarda oltre la spalla sinistra, lungo il rail, verso dove si va. Prima stesura, tarata sul Soul di allora: da rifare
     def alley(b):
         return add(soul_pose(b), {"hips": {"rot": (0, 0, -95)}, "spine": (0, 0, -26), "chest": (0, 0, -24),
                                   "neck": (0, 0, 34), "head": (4, 0, 40)},
@@ -333,7 +334,7 @@ def build(arm, ns):
     make_action(arm, "alley_oop_soul", [(0, alley(0)), (20, alley(1)), (40, alley(0)), (60, alley(-1))], 80)
 
     # grind_exit_jump: piccola carica sul rail e salto via, i pattini tornano dritti in aria
-    gx1 = add(soul0, hips(0.02, 0.03, -0.40, 6, 2, -10), arms((16, 10, 0, -20), (16, 10, 0, -20)))
+    gx1 = add(soul0, hips(0.07, 0.11, -0.46, 6, 0, 10), arms((16, 10, 0, -20), (16, 10, 0, -20)))
     make_action(arm, "grind_exit_jump", [(0, soul0), (5, gx1), (11, ge1), (20, air_pose(0))])
 
     # grind_exit_end: scivola via a fine rail: pattini che si raddrizzano, piccola caduta, ammortizza

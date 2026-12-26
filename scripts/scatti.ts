@@ -4,13 +4,14 @@
  *   npm run scatti -- foto <cartella>        le inquadrature fisse del luogo, sempre uguali
  *   npm run scatti -- personaggio <cartella> il personaggio da vicino: mezzo busto e pose, al sole e in ombra; le 6 pose estreme anche in un foglio
  *   npm run scatti -- animazioni <cartella>  ogni animazione in una sequenza di immagini, un foglio per animazione, passaggi compresi
+ *   npm run scatti -- grind <cartella>       un foglio per grind: la posa da più lati, i pattini da vicino e l'inclinazione, su ledge e rail
  *   npm run scatti -- fps <cartella>         come su uno schermo a 60 Hz: è la misura da riportare nei ticket
  *   npm run scatti -- fps-libero <cartella>  senza limite di fotogrammi: quanto margine resta
  *
  * Opzioni:
- *   --luogo test-park        un altro luogo (di base il Tombstoned)
+ *   --luogo test-park        un altro luogo (di base il Tombstoned); `grind` usa sempre il park di prova
  *   --personaggio capsula    la capsula di prova al posto del personaggio
- *   --solo sole              con `personaggio` e `animazioni`, solo quelli il cui nome comincia così
+ *   --solo sole              con `personaggio`, `animazioni` e `grind`, solo quelli il cui nome comincia così
  *   --indirizzo <url>        di base http://localhost:5173
  *
  * Serve `npm run dev` acceso. Chrome è avviato e chiuso da qui, con un profilo suo; se non è nella
@@ -79,7 +80,7 @@ interface Page {
   close(): Promise<void>;
 }
 
-const MODES = ["foto", "personaggio", "animazioni", "fps", "fps-libero"];
+const MODES = ["foto", "personaggio", "animazioni", "grind", "fps", "fps-libero"];
 const RUN_SECONDS = 4;
 const LOST_MS = 25;
 
@@ -169,6 +170,9 @@ const SEQUENCES: Sequence[] = (() => {
   // un salto caricato al massimo: stacca a 0,8 s e tocca terra a circa 1,65 s
   const high = [{ hold: free, seconds: 0.3 }, { hold: jump, seconds: 0.5 }, { hold: free, seconds: 1.7 }];
   const short = [{ hold: jump, seconds: 0.1 }, { hold: free, seconds: 0.5 }];
+  // sul ledge squadrato: aggancio subito, uscita con salto dopo circa un secondo; "sinistra" è l'altro spigolo
+  const onLedge = (x: number, side: 1 | -1) => `${place(x, 1.95, -32, 0, -side, side * 5)} game.skater.state = "airborne";`;
+  const soul = [{ hold: ["KeyV"], seconds: 0.1 }, { hold: free, seconds: 0.75 }, { hold: jump, seconds: 0.25 }, { hold: free, seconds: 0.9 }];
   const hops = [{ hold: free, seconds: 0.3 }, ...short, ...short, ...short];
   return [
     { name: "fermo", at: start(0), phases: [{ hold: free, seconds: 9 }], from: 1, every: 7 / 8 },
@@ -183,9 +187,32 @@ const SEQUENCES: Sequence[] = (() => {
     { name: "atterraggio", at: start(4), phases: high, from: 1.6, every: 0.085 },
     { name: "atterraggio-fakie", at: startFakie(4), phases: high, from: 1.6, every: 0.085, fakie: true },
     { name: "ravvicinati", at: start(4), phases: hops, from: 0.35, every: 0.15 },
+    { name: "soul", at: onLedge(14.95, 1), phases: soul, from: 0.08, every: 0.06 },
+    { name: "soul-fakie", at: onLedge(14.95, -1), phases: soul, from: 0.08, every: 0.06, fakie: true },
+    { name: "soul-sinistra", at: onLedge(14.15, 1), phases: soul, from: 0.08, every: 0.06 },
+    { name: "soul-coping", at: `${place(9, 2.85, -11, 0, 1, 4)} game.skater.state = "airborne";`, phases: soul, from: 0.08, every: 0.09 },
+    { name: "soul-uscita", at: onLedge(14.95, 1), phases: soul, from: 1.0, every: 0.06 },
+    { name: "soul-uscita-fakie", at: onLedge(14.95, -1), phases: soul, from: 1.0, every: 0.06, fakie: true },
     { name: "ravvicinati-fakie", at: startFakie(4), phases: hops, from: 0.35, every: 0.15, fakie: true },
   ];
 })();
+
+/** I grind di cui fare il foglio: per aggiungerne uno bastano il nome e i tasti che lo chiedono. */
+const GRINDS: { name: string; keys: string[] }[] = [{ name: "soul", keys: ["KeyV"] }];
+
+/** Le viste del foglio di un grind: angolo dalla marcia (gradi, 90 = da destra, dalla parte dell'ostacolo). */
+const GRIND_VIEWS: View[] = [
+  { name: "davanti", angle: 0, distance: 3.1, height: 1.3, target: 0.7 },
+  { name: "tre quarti", angle: -40, distance: 3.1, height: 1.4, target: 0.7 },
+  { name: "da fuori", angle: -90, distance: 3.1, height: 1.0, target: 0.7 },
+  { name: "dalla parte dell'ostacolo", angle: 90, distance: 3.1, height: 1.2, target: 0.7 },
+  { name: "dietro", angle: 180, distance: 3.1, height: 1.4, target: 0.7 },
+  { name: "dall'alto", angle: 180, distance: 0.4, height: 3.6, target: 0 },
+  { name: "pattini da fuori", angle: -50, distance: 1.75, height: 0.4, target: 0.1 },
+  { name: "pattini da davanti", angle: 12, distance: 2.0, height: 0.45, target: 0.1 },
+];
+const LEAN_VIEW = GRIND_VIEWS.find((view) => view.name === "dietro")!;
+const GRIND_LEANS = [-0.9, -0.45, 0, 0.45, 0.9]; // equilibrio: negativo pende a sinistra della marcia
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -202,13 +229,14 @@ if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo) || (["
   process.exit(1);
 }
 const chosen = ({ name }: { name: string }) => name.startsWith(values.solo);
-const selectable = mode === "animazioni" ? SEQUENCES : mode === "personaggio" ? PORTRAITS.map((p) => p.shot) : [];
+const selectable = mode === "grind" ? GRINDS : mode === "animazioni" ? SEQUENCES : mode === "personaggio" ? PORTRAITS.map((p) => p.shot) : [];
 if (values.solo && !selectable.some(chosen)) {
-  console.error(`--solo vale con "personaggio" e "animazioni" e uno dei loro nomi: ${selectable.map((s) => s.name).join(", ")}`);
+  console.error(`--solo vale con "personaggio", "animazioni" e "grind" e uno dei loro nomi: ${selectable.map((s) => s.name).join(", ")}`);
   process.exit(1);
 }
+const location = mode === "grind" ? "test-park" : values.luogo; // il park di prova ha sia il rail sia il ledge, dritti e in piano
 const url = new URL(values.indirizzo);
-url.searchParams.set("luogo", values.luogo);
+url.searchParams.set("luogo", location);
 if (values.personaggio) url.searchParams.set("personaggio", values.personaggio);
 if (!(await fetch(url).then((r) => r.ok, () => false))) {
   console.error(`${url.origin} non risponde: avvia prima \`npm run dev\`.`);
@@ -380,6 +408,65 @@ async function sequences(page: Page): Promise<void> {
   }
 }
 
+/** Mette lo skater nel grind su una curva del luogo, da un po' il corpo fermo nella posa, con un certo equilibrio. */
+async function startGrind(page: Page, keys: readonly string[], kind: "ledge" | "rail", fakie: boolean, balance: number, obstacle: "right" | "left" = "right"): Promise<void> {
+  const state = await page.js(`{ const s = game.skater, V = s.position.constructor; s.respawn(); advance(30);
+    // tra le curve di quel tipo e i due versi, quello con l'ostacolo dalla parte voluta
+    const lines = game.level.grindLines.filter((l) => l.kind === "${kind}"), middle = lines.reduce((sum, l) => sum + l.points[0].x, 0) / lines.length;
+    const [a, b] = lines[0].points, [from, to] = (middle - a.x) * (b.z - a.z) >= 0 === ${obstacle === "right"} ? [a, b] : [b, a], along = to.subtract(from).normalize();
+    s.position = from.add(along.scale(0.8)).add(new V(0, 0.2, 0)); s.heading = along.scale(${fakie ? -1 : 1}); s.velocity = along.scale(3); s.fakie = ${fakie};
+    s.state = "airborne"; ${keys.map((k) => key("keydown", k)).join("")} advance(4); ${keys.map((k) => key("keyup", k)).join("")}
+    for (let i = 0; i < 36 && s.grind; i++) { Object.assign(s.grind.balance, { value: ${balance}, velocity: 0 }); advance(1); } }
+    game.skater.state + " " + game.skater.grind?.trick`);
+  if (!String(state).startsWith("grinding")) throw new Error(`grind non agganciato su ${kind}: ${state}`);
+}
+
+/** Caviglie e punte dei pattini rispetto allo skater (m). */
+async function skatePoints(page: Page): Promise<number[][]> {
+  return (await page.js(`["foot_l", "ball_l", "foot_r", "ball_r"].map((bone) => {
+    const node = game.scene.getTransformNodeByName(bone); node.computeWorldMatrix(true); return node.getAbsolutePosition().subtract(game.skater.feet).asArray(); })`)) as number[][];
+}
+
+/** Un foglio per grind: la posa da più lati su ledge e rail (prime quattro righe), la posa allo specchio, poi l'inclinazione arrivando in avanti e in fakie. */
+async function grindSheets(page: Page): Promise<void> {
+  const [width, height, columns] = [480, 520, GRIND_VIEWS.length / 2];
+  const crop = { left: 490, top: 30, width: 942, height: 1020 };
+  await addPortraitCamera(page);
+  for (const { name, keys } of GRINDS.filter(chosen)) {
+    const tiles: { input: Buffer; left: number; top: number }[] = [];
+    const add = async (view: Omit<View, "name">, fakie: boolean, left: number, top: number, size = width) => {
+      const image = await portrait(page, { ...view, angle: view.angle + (fakie ? 180 : 0) }, crop);
+      tiles.push({ input: await sharp(image).resize(size, Math.round((size * height) / width)).toBuffer(), left: Math.round(left), top });
+    };
+    for (const [row, kind] of (["ledge", "rail"] as const).entries()) {
+      await startGrind(page, keys, kind, false, 0);
+      for (const [i, view] of GRIND_VIEWS.entries()) {
+        await add(view, false, (i % columns) * width, (row * 2 + Math.floor(i / columns)) * height);
+      }
+    }
+    await startGrind(page, keys, "ledge", false, 0, "left"); // l'altro spigolo: la posa allo specchio
+    for (const [i, view] of GRIND_VIEWS.slice(0, columns).entries()) await add({ ...view, angle: -view.angle }, false, i * width, 4 * height);
+    const leansTop = 5 * height;
+    let moved = 0;
+    const small = (columns * width) / GRIND_LEANS.length;
+    const smallHeight = Math.round((small * height) / width);
+    for (const [row, { kind, fakie }] of ([{ kind: "ledge", fakie: false }, { kind: "rail", fakie: true }] as const).entries()) {
+      await startGrind(page, keys, kind, fakie, 0);
+      const planted = await skatePoints(page);
+      for (const [i, balance] of GRIND_LEANS.entries()) {
+        await startGrind(page, keys, kind, fakie, balance);
+        for (const [k, p] of (await skatePoints(page)).entries()) moved = Math.max(moved, Math.hypot(...p.map((x, axis) => x - planted[k][axis])));
+        await add(LEAN_VIEW, fakie, i * small, leansTop + row * smallHeight, Math.round(small));
+      }
+    }
+    await sharp({ create: { width: columns * width, height: leansTop + 2 * smallHeight, channels: 3, background: "#000" } })
+      .composite(tiles)
+      .jpeg({ quality: 90 })
+      .toFile(path.join(out, `foglio-${name}.jpg`));
+    console.log(`foglio-${name}.jpg`, `inclinandosi i pattini si spostano al massimo di ${(moved * 1000).toFixed(1)} mm`);
+  }
+}
+
 /** Il foglio delle pose, dagli scatti appena fatti. */
 async function poseSheet(): Promise<void> {
   const [width, height] = [500, 650];
@@ -454,12 +541,13 @@ chrome.once("error", (error) => {
 });
 try {
   const page = await openGame(port, !mode.startsWith("fps"));
-  const { shots, runs } = PLACES[values.luogo];
+  const { shots, runs } = PLACES[location];
   if (mode === "foto") await photos(page, shots);
   else if (mode === "personaggio") {
     await portraits(page);
     if (!values.solo) await poseSheet();
   } else if (mode === "animazioni") await sequences(page);
+  else if (mode === "grind") await grindSheets(page);
   else {
     const result = await fps(page, runs);
     console.log(result);

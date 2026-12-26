@@ -2,6 +2,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLIPS, type ClipName } from "../../src/view/characterAnimation.ts";
+import { COPING_REST } from "../../src/view/grindStance.ts";
 import { type Frame, framesOf, gazeAngles, shoulderTwist } from "./clipSampler.ts";
 import { createIO } from "./io.ts";
 import { fileSizeError, validateDocument } from "./validate.ts";
@@ -133,6 +134,74 @@ describe("Angelo pubblicato, gambe", () => {
       expect(turned).toBeGreaterThan(70);
       expect(turned).toBeLessThan(110);
       expect(extension(frame, "r")).toBeGreaterThan(0.89);
+    }
+  });
+});
+
+const RAIL_RADIUS = 0.025; // il rail del park di prova: un tubo di 5 cm
+
+// L'origine è sullo spigolo e si va in avanti (Z): nel Soul l'ostacolo è a destra, in quello allo specchio a sinistra.
+describe.each([
+  { clip: "soul", obstacle: -1, back: "r", front: "l" },
+  { clip: "soul_mirror", obstacle: 1, back: "l", front: "r" },
+] as const)("Angelo pubblicato, $clip", ({ clip, obstacle, back, front }) => {
+  const frames = framesOf(published, clip);
+  /** Distanza di un punto dall'ostacolo, negativa se è dentro. */
+  const obstacles = {
+    ledge: ([x, y]: readonly number[]) => {
+      const outside = -x * obstacle;
+      return outside < 0 && y < 0 ? Math.max(outside, y) : Math.hypot(Math.max(0, outside), Math.max(0, y));
+    },
+    rail: ([x, y]: readonly number[]) => Math.hypot(x, y + RAIL_RADIUS) - RAIL_RADIUS,
+  };
+
+  it.each(["ledge", "rail"] as const)("su un %s tutti e due i pattini toccano, senza attraversarlo", (kind) => {
+    for (let i = 0; i < frames.length; i += 10) {
+      for (const side of [back, front]) {
+        const gap = frames[i].skateSurface(side).reduce((low, p) => Math.min(low, obstacles[kind](p)), Number.POSITIVE_INFINITY);
+        expect(gap, `foot_${side}, fotogramma ${i}`).toBeGreaterThan(-0.003);
+        expect(gap, `foot_${side}, fotogramma ${i}`).toBeLessThan(0.003);
+      }
+    }
+  });
+
+  it("sul coping del Tombstoned, un tubo più grosso, i pattini toccano e non affondano più di 1 cm", () => {
+    const { up, outward } = COPING_REST;
+    for (const side of [back, front]) {
+      const gap = frames[0].skateSurface(side).reduce((low, [x, y]) => Math.min(low, Math.hypot(x - outward * obstacle, y + up) - up), Number.POSITIVE_INFINITY);
+      expect(gap, `foot_${side}`).toBeGreaterThan(-0.01);
+      expect(gap, `foot_${side}`).toBeLessThan(0.003);
+    }
+  });
+
+  it("dietro il pattino è lungo lo spigolo, davanti è di traverso con la punta sopra l'ostacolo; il corpo è basso sul piede dietro", () => {
+    for (const frame of frames) {
+      const direction = (side: string) => {
+        const [ankle, toe] = [frame.bone(`foot_${side}`), frame.bone(`ball_${side}`)];
+        return (Math.atan2((toe[0] - ankle[0]) * obstacle, toe[2] - ankle[2]) * 180) / Math.PI;
+      };
+      expect(Math.abs(direction(back))).toBeLessThan(10);
+      expect(direction(front)).toBeGreaterThan(60);
+      expect(direction(front)).toBeLessThan(110);
+      expect(extension(frame, back)).toBeLessThan(0.65);
+      expect(extension(frame, front)).toBeGreaterThan(0.82);
+    }
+  });
+
+  it("guarda avanti, dove va", () => {
+    for (const { turn, up } of frames.map(gazeAngles)) {
+      expect(Math.abs(turn)).toBeLessThan(10);
+      expect(up).toBeGreaterThan(-20);
+      expect(up).toBeLessThan(0);
+    }
+  });
+
+  it("si ripete senza scatti", () => {
+    const last = frames.length - 1;
+    for (const bone of ["head", "pelvis", "hand_l", "hand_r", "foot_l", "foot_r"]) {
+      expect(distance(frames[0].bone(bone), frames[last].bone(bone))).toBeLessThan(0.001);
+      const jump = distance(step(frames[last - 1], frames[last], bone), step(frames[0], frames[1], bone));
+      expect(jump, bone).toBeLessThan(0.002);
     }
   });
 });

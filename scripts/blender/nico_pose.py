@@ -94,6 +94,16 @@ def to_quat(rx, ry, rz):
     return Euler((math.radians(rx), math.radians(ry), math.radians(rz)), "XYZ").to_quaternion()
 
 
+def planted(arm, side, rot, contact, target):
+    """Un pattino appoggiato all'ostacolo: girato di `rot` (pitch, rollio, imbardata), con il suo punto `contact`
+    (CONTACTS nel modulo del pattino) in `target`, in metri veri rispetto all'origine del personaggio."""
+    rest = arm.data.bones[f"foot_{side.lower()}"].head_local
+    x, y, z = contact
+    offset = V((x if side == "L" else -x, y, z - rest.z))
+    ankle = V(target) - to_quat(*rot) @ offset
+    return {f"foot_ik.{side}": {"loc": tuple(REF_ANKLE[side] + (ankle - rest) / SCALE["leg"]), "rot": rot}}
+
+
 def apply_pose(arm, pose, frame):
     """Mette lo scheletro nella posa e inserisce le chiavi di tutte le ossa al frame."""
     k = SCALE["leg"]
@@ -178,6 +188,7 @@ def turn_shoulders(arm, pose, angle):
 
 
 FAKIE_GAZE = (122.0, 12.0)  # in fakie, nel salto: sguardo girato a sinistra e in su (gradi), come quando scorre e frena
+SOUL_GAZE = (0.0, -12.0)  # nel Soul: avanti lungo lo spigolo, un po' in basso
 NECK_SHARE = 0.45  # quanta parte della rotazione fa il collo; il resto la testa
 
 
@@ -568,23 +579,29 @@ def build_animations(arm):
                            "upper_arm.L": (-28, 20, -6), "upper_arm.R": (-24, -18, 6), "forearm.L": (-44, 0, 0),
                            "forearm.R": (-42, 0, 0)}, feet(0.12, -0.08, -0.12, 0.08, 8, -12))
 
-    # soul (riferimento: Book of Grinds, "Soul"). Si scivola verso la sinistra del personaggio (+X).
-    # Il destro (dietro) è bloccato sulla soul plate, lungo il rail, sotto il corpo, in squat profondo;
-    # tutti e due i pattini puntano verso la marcia (il ginocchio dietro si piega in avanti);
-    # il sinistro (davanti) è teso in avanti lungo il rail nella direzione di marcia, di taglio
-    # nell'H-block e inclinato. Anche e busto sono girati verso dove si va; le braccia puntano avanti,
-    # nella direzione del grind, e la testa guarda lungo il rail.
-    def soul_pose(b):
-        return add({
-            "hips": {"loc": (0.02 + 0.006 * b, 0.0, -0.34 + 0.008 * b), "rot": (10, 4 + 2 * b, 52)},
-            "spine": (12, 0, 14), "chest": (6, 0, 14), "neck": (-8, 0, 6), "head": (-14, 0, 8),
+    # soul (riferimento: Book of Grinds, "Soul"). Si scivola in avanti (-Y) con l'ostacolo a destra; l'origine è sullo spigolo.
+    # Il destro, dietro, porta il peso: piatto lungo lo spigolo, appoggiato sulla soul plate esterna, con il telaio che scende
+    # fuori. Il sinistro, davanti, è di traverso con lo spigolo nell'H-block: punta alta sopra l'ostacolo, tallone basso fuori,
+    # e tanto più inclinato all'indietro quanto più la gamba è distesa. Anche e busto girano verso l'ostacolo; lo sguardo va
+    # avanti lungo lo spigolo. I pattini non si muovono mai: respirano solo gambe, busto e braccia.
+    from pattino_aggressive import CONTACTS  # qui e non in cima: quel modulo, tramite crea_nico, importa questo
+    soul_feet = merge(planted(arm, "R", (0, 0, 0), CONTACTS["soul"], (0, 0.06, 0)),
+                      planted(arm, "L", (-18, -40, -90), CONTACTS["groove"], (0, -0.57, 0)))
+
+    def soul_pose(b, late=0.0):
+        """b: il corpo che molleggia e si aggiusta, da -1 a 1; late: le braccia, in ritardo."""
+        return merge({
+            "hips": {"loc": (0.070 + 0.006 * b, 0.10, -0.41 - 0.008 * b), "rot": (0, 2 * b, -36)},
+            "spine": (18 + b, -1.5 * b, 0), "chest": (12, -1.5 * b, 3), "neck": (-6, 0, 0), "head": (-10, 0, 0),
             "shoulder.L": (0, 0, -6), "shoulder.R": (0, 0, 6),
-            "upper_arm.L": (-62 + 4 * b, 4 - 6 * b, -10), "upper_arm.R": (-58 - 4 * b, -10 + 6 * b, 14),
-            "forearm.L": (-34, 0, 0), "forearm.R": (-40 + 6 * b, 0, 0),
-            "hand.L": (0, 0, 10), "hand.R": (0, 0, -10),
-        }, feet(0.46, 0.02, -0.04, 0.02, 0, 90, lz=0.17, rz=0.19, lrot=(0, -22, 4), rrot=(0, -26, 92)),
-            torso(4 * b, 0, -2 * b))
-    make_action(arm, "soul", [(0, soul_pose(0)), (20, soul_pose(1)), (40, soul_pose(0)), (60, soul_pose(-1))], 80)
+            "upper_arm.L": (-62 + 4 * late, 4 - 5 * late, -10), "upper_arm.R": (-58 - 4 * late, -10 - 5 * late, 14),
+            "forearm.L": (-34, 0, 0), "forearm.R": (-40 + 4 * late, 0, 0),
+            "hand.L": (0, 0, 10), "hand.R": (0, 0, -10), "knee.L": (0, 0, 45), "knee.R": (0, 0, 0),
+        }, soul_feet)
+    soul_keys = [(f, soul_pose(math.sin(math.pi * f / 40), math.sin(math.pi * f / 40 - 0.8))) for f in range(0, 80, 5)]
+    make_action(arm, "soul", soul_keys, 80, flow=True, gaze=SOUL_GAZE)
+    # con l'ostacolo a sinistra il telaio del destro ci entrerebbe: lo stesso Soul allo specchio, sul pattino sinistro
+    make_action(arm, "soul_mirror", [(f, mirror_pose(p)) for f, p in soul_keys], 80, flow=True, gaze=SOUL_GAZE)
 
     # bail: in avanti sulle ginocchia, mani a terra (resta nella posa finale)
     b0 = merge(base, {"hips": {"loc": (0, 0, -0.12)}, "spine": (20, 0, 0)})

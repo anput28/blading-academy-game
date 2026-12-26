@@ -28,6 +28,7 @@ export const CLIPS = [
   "land_recover",
   "land_recover_fakie",
   "soul",
+  "soul_mirror",
 ] as const;
 export type ClipName = (typeof CLIPS)[number];
 
@@ -64,7 +65,12 @@ export interface SkaterSnapshot {
   sinceJump: number;
   /** Secondi dall'ultimo atterraggio riuscito. */
   sinceLanding: number;
+  /** Nel grind: da che parte della marcia sta l'ostacolo. */
+  obstacle: ObstacleSide;
 }
+
+/** Da che parte della marcia sta l'ostacolo; un rail stretto non ha un lato e vale come a destra. */
+export type ObstacleSide = "left" | "right";
 
 export const ANIMATION_TUNING = {
   /** Tempo di sfumatura tra un'animazione e l'altra (s). */
@@ -108,7 +114,8 @@ export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTarget
     const clip = inStance(takingOff ? "jump_takeoff" : "air", s.fakie);
     return { weights: { [clip]: 1 }, speeds: {}, fade: takingOff ? t.takeoffFade : t.fade };
   }
-  if (s.state === "grinding") return { weights: { soul: 1 }, speeds: {}, fade: t.fade };
+  // la soul plate è sul lato esterno del pattino: si appoggia il piede dalla parte dell'ostacolo, qualunque sia il verso di arrivo
+  if (s.state === "grinding") return { weights: { [s.obstacle === "left" ? "soul_mirror" : "soul"]: 1 }, speeds: {}, fade: t.fade };
 
   const weights: Partial<Record<ClipName, number>> = {};
   const speeds: Partial<Record<ClipName, number>> = {};
