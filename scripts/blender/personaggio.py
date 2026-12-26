@@ -69,6 +69,16 @@ def ellipse(center, rx, ry, segs=32, power=2.3):
     return N.ring_points(center, V((1, 0, 0)), V((0, 1, 0)), rx, ry, segs, power)
 
 
+def ramp(x, points):
+    """Curva morbida per punti (x crescente)."""
+    if x <= points[0][0]:
+        return points[0][1]
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * N.smoothstep(x0, x1, x)
+    return points[-1][1]
+
+
 def triangles(obj):
     return sum(len(p.vertices) - 2 for p in obj.data.polygons)
 

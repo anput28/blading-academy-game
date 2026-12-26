@@ -13,7 +13,7 @@ import bmesh
 from mathutils import Vector
 
 import crea_nico as N
-from personaggio import merge_bm, piece
+from personaggio import merge_bm, piece, ramp
 
 V = Vector
 COLORS = {"guscio": "#201C28", "prese": "#0C0A10", "borchie": "#3A3543", "cinghie": "#17141C", "manicotto": "#1E1A24", "placche": "#332E3C", "strap": "#121016"}
@@ -36,13 +36,6 @@ EDGE = [(-RY, 0.038), (-0.066, 0.031), (-0.040, -0.006), (-0.026, -0.013), (-0.0
 VENTS = [(24, 14, 0.015, 0.0055), (38, 60, 0.013, 0.0065), (90, 64, 0.013, 0.0065), (142, 58, 0.013, 0.0065), (156, 16, 0.013, 0.0070), (156, -10, 0.012, 0.0065)]
 
 
-def edge_height(y):
-    for (y0, z0), (y1, z1) in zip(EDGE, EDGE[1:]):
-        if y <= y1:
-            return z0 + (z1 - z0) * N.smoothstep(0, 1, (y - y0) / (y1 - y0))
-    return EDGE[-1][1]
-
-
 def build_helmet(head):
     center = V((0, head.center.y + 0.012, head.eye_z + 0.028))
     rz = head.top + 0.030 - center.z
@@ -55,7 +48,7 @@ def build_helmet(head):
         return center + V(((RX + off) * s * wide, (RY + off) * c * wide - visor, (rz + off) * math.sin(lift)))
 
     def lowest(turn):
-        return math.asin((edge_height(-RY * math.cos(turn)) + head.eye_z - center.z) / rz)
+        return math.asin((ramp(-RY * math.cos(turn), EDGE) + head.eye_z - center.z) / rz)
 
     # più colonne ai lati, dove il bordo scende e risale attorno all'orecchio
     half = [math.pi * i / 26 + 0.27 * math.sin(2 * math.pi * i / 26) for i in range(27)]

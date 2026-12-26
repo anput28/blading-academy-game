@@ -22,7 +22,7 @@ import crea_nico as N  # noqa: E402
 import nico_pose  # noqa: E402
 from pattino_aggressive import build_skate  # noqa: E402
 from personaggio import (  # noqa: E402
-    Head, attach, build_clips, decimate, ellipse, export, follow, garment, paint, piece, reset_pose, triangles,
+    Head, attach, build_clips, decimate, ellipse, export, follow, garment, paint, piece, ramp, reset_pose, triangles,
 )
 from protezioni import build_helmet, build_wrist_guards  # noqa: E402
 
@@ -41,16 +41,6 @@ COLORS = {
     "pelle": "#D09A74", "capelli": "#35231F", "barba": "#452F27", "occhi": "#17100F", "labbra": "#B0705A",
     "felpa": "#784832", "costine": "#603928", "jeans": "#201D21",
 }
-
-
-def ramp(x, points):
-    """Curva morbida per punti (x crescente)."""
-    if x <= points[0][0]:
-        return points[0][1]
-    for (x0, y0), (x1, y1) in zip(points, points[1:]):
-        if x <= x1:
-            return y0 + (y1 - y0) * N.smoothstep(x0, x1, x)
-    return points[-1][1]
 
 
 # --- Viso, barba e capelli -----------------------------------------------------------------------

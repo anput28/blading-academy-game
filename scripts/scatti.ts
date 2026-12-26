@@ -32,6 +32,8 @@ interface Shot {
   tap?: string;
   /** Tempo di gioco prima dello scatto (s). */
   wait: number;
+  /** Ossa piegate a mano sopra l'animazione, per le pose che il gioco non ha: gradi attorno agli assi destra, alto e avanti dello skater. */
+  bend?: Record<string, [number, number, number]>;
 }
 
 /** Un'inquadratura del personaggio da vicino: angolo dal davanti (gradi), distanza e altezze (m). */
@@ -92,7 +94,10 @@ const SHADE = [6.6, 0, -20] as const;
 /** Mezzo busto, pattini e pose del personaggio, sempre nel Tombstoned: ogni scatto con le sue inquadrature. */
 const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
   const bust: View[] = [0, 40, 90, 180].map((angle) => ({ name: `busto-${angle}`, angle, distance: 1.15, height: 1.6, target: 1.42 }));
-  const full: View[] = [35, 145].map((angle) => ({ name: `${angle}`, angle, distance: 3.1, height: 1.5, target: 0.85 }));
+  const full: View[] = [
+    { name: "gioco", angle: 180, distance: 5, height: 2, target: 0.85 },
+    ...[35, 145].map((angle) => ({ name: `${angle}`, angle, distance: 3.1, height: 1.5, target: 0.85 })),
+  ];
   const skates: View[] = [0, 45, 90, 180, 225].map((angle) => ({ name: `pattini-${angle}`, angle, distance: 0.95, height: 0.42, target: 0.13 }));
   const hands: View[] = [-60, 60, 120].map((angle) => ({ name: `polsiere-${angle}`, angle, distance: 1.1, height: 1.05, target: 0.88 }));
   const pose = (name: string, speed: number, hold: string[], wait: number, tap?: string) => ({
@@ -103,7 +108,7 @@ const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
     shot: { name, at: `${place(...SUN, 0.12, 1, 6)} advance(20); game.skater.bail("wall");`, hold: [], wait },
     views: full,
   });
-  return [
+  const portraits: { shot: Shot; views: View[] }[] = [
     { shot: { name: "sole", at: place(...SUN, -0.8, -0.6, 0), hold: [], wait: 0.7 }, views: [...bust, ...hands, ...skates, ...full] },
     { shot: { name: "ombra", at: place(...SHADE, 0, -1, 0), hold: [], wait: 0.7 }, views: [...bust, ...skates, ...full] },
     pose("spinta-1", 4, ["KeyW"], 0.75),
@@ -115,14 +120,24 @@ const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
     pose("volo", 4, [], 0.3, "Space"),
     pose("atterraggio", 4, [], 0.72, "Space"),
     { shot: { name: "soul", at: place(11.95, 1.25, -30, 0, -1, 6), hold: [], tap: "KeyV", wait: 0.6 }, views: full },
+    {
+      shot: { name: "braccia-in-alto", at: place(...SUN, 0.12, 1, 0), hold: [], wait: 0.7, bend: { upperarm_l: [0, 0, -115], upperarm_r: [0, 0, 115] } },
+      views: full,
+    },
+    { shot: { name: "gamba-alta", at: place(...SUN, 0.12, 1, 4), hold: [], tap: "Space", wait: 0.3, bend: { thigh_l: [-40, 0, 0], calf_l: [55, 0, 0] } }, views: full },
     fall("caduta-1", 0.4),
     fall("caduta-2", 1.1),
   ];
+  return portraits;
 })();
 
-/** Le pose in cui vestiti e pattini si piegano di più: una colonna per posa, una riga per inquadratura. */
-const SHEET = ["spinta-2", "fakie", "carica", "volo", "atterraggio", "soul"];
-const SHEET_VIEWS = [35, 145];
+/** Le 6 pose del foglio (glossario), una per colonna; nelle righe la camera di gioco e le due viste a figura intera. */
+const SHEET = ["spinta-2", "carica", "soul", "braccia-in-alto", "gamba-alta", "caduta-1"];
+const SHEET_ROWS = [
+  { view: "gioco", crop: { left: 729, top: 300, width: 462, height: 600 } },
+  { view: "35", crop: { left: 575, top: 40, width: 770, height: 1000 } },
+  { view: "145", crop: { left: 575, top: 40, width: 770, height: 1000 } },
+];
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -136,6 +151,11 @@ const { positionals, values } = parseArgs({
 const [mode, out] = positionals;
 if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo) || (mode === "personaggio" && values.luogo !== "tombstoned")) {
   console.error(`Uso: npm run scatti -- <${MODES.join("|")}> <cartella> [--luogo ${Object.keys(PLACES).join("|")}] [--personaggio capsula] [--solo <nome>] [--indirizzo <url>]`);
+  process.exit(1);
+}
+const chosen = ({ shot }: { shot: Shot }) => shot.name.startsWith(values.solo);
+if (values.solo && (mode !== "personaggio" || !PORTRAITS.some(chosen))) {
+  console.error(`--solo vale con "personaggio" e uno di questi nomi: ${PORTRAITS.map((p) => p.shot.name).join(", ")}`);
   process.exit(1);
 }
 const url = new URL(values.indirizzo);
@@ -241,8 +261,11 @@ async function photos(page: Page, shots: readonly Shot[]): Promise<void> {
 async function portraits(page: Page): Promise<void> {
   await page.js(`document.querySelector(".trick-hud").style.display = "none"; advance(30); { const follow = game.scene.activeCamera; window.portrait = new follow.constructor("ritratto", follow.position.clone(), game.scene);
     portrait.minZ = 0.05; window.follow = follow; } true`);
-  for (const { shot, views } of PORTRAITS.filter((p) => p.shot.name.startsWith(values.solo))) {
+  for (const { shot, views } of PORTRAITS.filter(chosen)) {
     await stage(page, shot, async () => {
+      await page.js(`{ const s = game.skater, V = s.position.constructor, up = new V(0, 1, 0), axes = [V.Cross(up, s.heading), up, s.heading];
+        window.bending = game.scene.onBeforeActiveMeshesEvaluationObservable.add(() => { for (const [bone, angles] of Object.entries(${JSON.stringify(shot.bend ?? {})})) {
+          const node = game.scene.getTransformNodeByName(bone); angles.forEach((a, i) => a && node.rotate(axes[i], a * Math.PI / 180, 1)); } }); } true`);
       for (const v of views) {
         await page.js(`new Promise((r) => requestAnimationFrame(() => { const s = game.skater, V = s.position.constructor;
           const engine = game.scene.getEngine(), time = engine.getDeltaTime; engine.getDeltaTime = () => 0;
@@ -254,21 +277,22 @@ async function portraits(page: Page): Promise<void> {
           requestAnimationFrame(() => r(true)); }))`);
         await page.screenshot(path.join(out, `${shot.name}-${v.name}.png`));
       }
+      await page.js("game.scene.onBeforeActiveMeshesEvaluationObservable.remove(bending); true");
     });
   }
 }
 
 /** Il foglio delle pose, dagli scatti appena fatti. */
 async function poseSheet(): Promise<void> {
-  const [width, height] = [600, 780];
-  const tiles = SHEET_VIEWS.flatMap((view, row) =>
+  const [width, height] = [500, 650];
+  const tiles = SHEET_ROWS.flatMap(({ view, crop }, row) =>
     SHEET.map(async (name, column) => ({
-      input: await sharp(path.join(out, `${name}-${view}.png`)).extract({ left: 575, top: 40, width: 770, height: 1000 }).resize(width, height).toBuffer(),
+      input: await sharp(path.join(out, `${name}-${view}.png`)).extract(crop).resize(width, height).toBuffer(),
       left: column * width,
       top: row * height,
     })),
   );
-  await sharp({ create: { width: SHEET.length * width, height: SHEET_VIEWS.length * height, channels: 3, background: "#000" } })
+  await sharp({ create: { width: SHEET.length * width, height: SHEET_ROWS.length * height, channels: 3, background: "#000" } })
     .composite(await Promise.all(tiles))
     .jpeg({ quality: 90 })
     .toFile(path.join(out, "foglio-pose.jpg"));
