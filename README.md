@@ -110,7 +110,6 @@ public/assets/  asset finali caricati dal gioco (GLB, texture, audio)
 content/        dati dei contenuti (JSON): parametri (tuning/), trick (tricks/), superfici (surfaces/); in futuro personaggi, pattini
 scripts/
   blender/      esportazione da Blender, costruzione dei luoghi (Tombstoned, park di prova) e di Angelo
-  mocap/        dai dati di FreeMoCap alle animazioni (ADR 0013), quando arriva la prima
   assets/       controllo e ottimizzazione dei GLB, colori e immagini del Tombstoned
 src/
   app/          composizione del gioco: registra i moduli (ADR 0006)

@@ -20,7 +20,7 @@ Lo stile viene prima della specifica perché si decide guardandolo.
 
 ## I blocchi
 
-1. **Aspetto e movimento:** Angelo, il park e le cinque animazioni della prova (fermo, spinta, salto, atterraggio, Soul), più le cadute.
+1. **Aspetto e movimento** (✅ completato il 2026-12-26, issue #3)**:** Angelo, il park e le cinque animazioni della prova (fermo, spinta, salto, atterraggio, Soul), più le cadute.
 2. **Grind e trick:** gli altri grind, gli spin e i grab. Comincia dal passo 1, perché i grind groove chiedono regole nuove, per esempio per distinguere frontside e backside.
 3. **Demo completa:** una pattinata più fluida e divertente, il resto del catalogo delle animazioni, suoni, HUD e menu. Comincia dal passo 1, per decidere che cosa cambiare nella pattinata.
 
