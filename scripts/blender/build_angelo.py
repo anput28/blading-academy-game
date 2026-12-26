@@ -1,6 +1,7 @@
 """Angelo secondo l'ADR 0015: corpo comune MakeHuman (CC0), scheletro e animazioni di Nico, e sopra
 i pezzi del personaggio, ognuno generato a parte e a tinta unita: testa, barba, capelli, viso, collo,
-mani, felpa, jeans. Casco, polsiere e pattini sono ancora quelli del prototipo (ticket #7).
+mani, felpa, jeans. I pattini sono un modello a sé (pattino_aggressive.py). Casco e polsiere sono
+ancora quelli del prototipo (ticket #7).
 
 Serve l'estensione MPFB, quindi senza --factory-startup:
     blender -b --python scripts/blender/build_angelo.py -- assets-src/characters/angelo
@@ -19,6 +20,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import crea_nico as N  # noqa: E402
 import nico_pose  # noqa: E402
+from pattino_aggressive import build_skate  # noqa: E402
 from personaggio import (  # noqa: E402
     Head, attach, build_clips, decimate, ellipse, export, follow, garment, paint, piece, reset_pose, rigid, triangles,
 )
@@ -36,8 +38,8 @@ OPEN_ARMS = {"push": (17, 17), "jump_charge": (18, 18), "jump_charge_fakie": (4,
 
 COLORS = {
     "pelle": "#D09A74", "barba": "#35231F", "occhi": "#17100F", "labbra": "#B0705A",
-    "felpa": "#784832", "costine": "#603928", "jeans": "#3D322E",
-    "nero": "#201C28", "ruote": "#FFF0D2", "telaio": "#4A4358",
+    "felpa": "#784832", "costine": "#603928", "jeans": "#201D21",
+    "nero": "#201C28",
 }
 
 
@@ -93,7 +95,7 @@ def build_head(head):
 
     skin, dark = COLORS["pelle"], COLORS["barba"]
     return [
-        head.skin(skin, 3600),
+        head.skin(skin, 2900),
         head.patch("barba", beard, dark, 0.0048, 1700),
         head.patch("capelli", hair, dark, 0.008, 1300, soft=0.012),
         head.patch("occhi", eye, COLORS["occhi"], 0.0016, 160, soft=0.004),
@@ -130,7 +132,7 @@ def build_hands(human, bone_names):
     m = hands.modifiers.new("s", "SMOOTH")
     m.factor, m.iterations = 0.4, 3
     N.bake_modifiers(hands)
-    decimate(hands, 2600)
+    decimate(hands, 2000)
     hands.data.shade_smooth()
     for g in list(hands.vertex_groups):
         if g.name not in bone_names:
@@ -216,7 +218,7 @@ def build_jeans(human, B, bone_names):
     return [garment("jeans", volumes, COLORS["jeans"], human, 5600, bone_of, apart=lambda z: 0.06 * (1 - N.smoothstep(hip.z - 0.40, hip.z - 0.16, z)), smooth=7)]
 
 
-# --- Casco, polsiere, pattini: quelli del prototipo ----------------------------------------------
+# --- Casco e polsiere: quelli del prototipo ----------------------------------------------
 
 
 def build_helmet(head):
@@ -265,31 +267,6 @@ def build_wrist_guards(B):
     return out
 
 
-def build_skates(B):
-    out = []
-    for s, sx in (("l", 1), ("r", -1)):
-        a = B[f"foot_{s}"][0]
-
-        def P(x, y, z, a=a, sx=sx):
-            return V((a.x + x * sx, a.y + y, z))
-        foot, calf = {f"foot_{s}": 1}, {f"calf_{s}": 1}
-        sole = [(N.FRAME_TOP - 0.004, 0.0), (N.FRAME_TOP, 0.008), (0.104, 0.011), (0.114, 0.006)]
-        out.append(piece("suola", N.loft([[P(x, y, z) for x, y in N.outline(o, 16)] for z, o in sole], True, True), COLORS["telaio"], foot))
-        out.append(piece("scarpa", N.loft([[P(*p) for p in N.shell_section(y, w, h, 20)] for y, w, h in N.SHELL], True, True), COLORS["nero"], foot))
-        cy = N.CUFF["dy"]
-        rows = [(0.165, 0.062, 0.07), (0.2, 0.07, 0.078), (0.27, 0.074, 0.081), (0.335, 0.077, 0.083), (0.35, 0.07, 0.076)]
-        turns = [2 * math.pi * i / 24 for i in range(24)]
-        out.append(piece("gambale", N.loft([[P(rx * math.cos(t), cy + ry * math.sin(t), z) for t in turns] for z, rx, ry in rows], True, True), COLORS["nero"], calf))
-        back, front = N.AXLES[0][0], N.AXLES[-1][0]
-        for wall in (-0.024, 0.024):
-            box = N.box_bm(P(wall, (back + front) / 2, 0.05), (0.008, back - front + 0.04, 0.05))
-            bmesh.ops.bevel(box, geom=box.edges[:], offset=0.003, segments=1, affect="EDGES")
-            out.append(piece("telaio", box, COLORS["telaio"], foot, smooth=False))
-        for ya, r, _ in N.AXLES:
-            out.append(piece("ruota", N.cylinder_bm(P(0, ya, 0.0285), r, 0.026, "X", 16), COLORS["ruote"], foot))
-    return out
-
-
 def main():
     out_dir = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
     os.makedirs(out_dir, exist_ok=True)
@@ -303,7 +280,7 @@ def main():
 
     head = Head(human, rig, parts["Eyes"], HEAD_SCALE)
     pieces = [*build_head(head), *build_neck(B, head), *build_hands(human, bone_names), *build_sweatshirt(human, B, bone_names),
-              *build_jeans(human, B, bone_names), *build_helmet(head), *build_wrist_guards(B), *build_skates(B)]
+              *build_jeans(human, B, bone_names), *build_helmet(head), *build_wrist_guards(B), *(obj for s in ("l", "r") for obj in build_skate(B[f"foot_{s}"][0], s))]
     for obj in [human, *[p for p in parts.values() if p]]:
         bpy.data.objects.remove(obj)
     attach(pieces, rig)
