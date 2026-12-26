@@ -37,7 +37,7 @@ CLIPS = {"idle", "glide_slow", "glide_fast", "glide_fakie", "push", "push_fakie"
 OPEN_ARMS = {"push": (17, 17), "jump_charge": (18, 18), "jump_charge_fakie": (4, 44), "land_impact": (8, 8), "land_recover": (8, 8)}
 
 COLORS = {
-    "pelle": "#D09A74", "barba": "#35231F", "occhi": "#17100F", "labbra": "#B0705A",
+    "pelle": "#D09A74", "capelli": "#35231F", "barba": "#452F27", "occhi": "#17100F", "labbra": "#B0705A",
     "felpa": "#784832", "costine": "#603928", "jeans": "#201D21",
     "nero": "#201C28",
 }
@@ -53,12 +53,6 @@ def ramp(x, points):
     return points[-1][1]
 
 
-def soft_max(a, b, k):
-    """Unione di due forme con l'angolo arrotondato su `k` metri."""
-    h = max(k - abs(a - b), 0.0) / k
-    return max(a, b) + h * h * k / 4
-
-
 # --- Viso, barba e capelli -----------------------------------------------------------------------
 
 
@@ -71,14 +65,24 @@ def build_head(head):
         return grow - math.hypot(p.x / 0.0195, (p.z - mouth) / (0.0048 if p.z < mouth else 0.0030))
 
     def beard(p):
-        ax, y, z = abs(p.x), -p.y, p.z - ez
-        # dalle basette, davanti all'orecchio, lungo la guancia fino agli angoli della bocca
-        cheek = ramp(y, [(0.066, 0.016), (0.078, -0.008), (0.097, -0.050), (0.124, -0.066)]) - z
+        """Dalle basette, davanti all'orecchio, lungo la mandibola fino al mento: resta sotto baffi e mosca."""
+        y, z = -p.y, p.z - ez
+        along = min(max((y - 0.066) / 0.069, 0.0), 1.0)  # 0 alla basetta, 1 al mento
+        cheek = 0.016 - 0.1045 * (1 - (1 - along) ** 2.2) - z
         jaw = min(cheek, y - 0.069 + 0.024 * N.smoothstep(0.035, 0.055, -z))
-        moustache = min(-0.0475 - z - ax * 0.22, 0.033 - ax, y - 0.10)
         edge = z - ramp(y, [(0.045, -0.078), (0.090, -0.110), (0.130, -0.128)])  # sotto la mandibola, prima del collo
-        shape = min(soft_max(jaw, moustache, 0.012), edge)
-        return min(shape, -lips(p, 1.14) * 0.006) if y > 0.12 else shape
+        return min(jaw, edge)
+
+    def moustache(p):
+        ax, z = abs(p.x), p.z - ez
+        if p.y > -0.10:
+            return -1
+        return min(-0.0510 - z - ax * 0.10 - 15 * ax * ax, 0.029 - ax, z + 0.0700, -lips(p, 1.14) * 0.006)  # punte affilate
+
+    def soul_patch(p):
+        """La mosca: una goccia sotto il labbro, più stretta in basso."""
+        z = p.z - ez + 0.0785
+        return (1 - math.hypot(p.x / (0.0068 + 0.45 * z), z / 0.0042)) * 0.004 if p.y < -0.12 else -1
 
     def hair(p):
         line = ramp(-p.y, [(-0.03, -0.072), (0.010, -0.058), (0.030, -0.030), (0.040, 0.024), (0.064, 0.024), (0.070, 0.010),
@@ -93,10 +97,12 @@ def build_head(head):
         arc = 0.0205 - 7.0 * (dx + 0.002) ** 2
         return min(0.0032 - 0.05 * max(0, dx) - abs(p.z - ez - arc), 0.018 - abs(dx)) if p.y < -0.08 else -1
 
-    skin, dark = COLORS["pelle"], COLORS["barba"]
+    skin, dark, short = COLORS["pelle"], COLORS["capelli"], COLORS["barba"]
     return [
         head.skin(skin, 2900),
-        head.patch("barba", beard, dark, 0.0048, 1700),
+        head.patch("barba", beard, short, 0.0022, 1300, soft=0.005),
+        head.patch("baffi", moustache, short, 0.0024, 260, soft=0.003),
+        head.patch("mosca", soul_patch, short, 0.0020, 90, soft=0.002),
         head.patch("capelli", hair, dark, 0.008, 1300, soft=0.012),
         head.patch("occhi", eye, COLORS["occhi"], 0.0016, 160, soft=0.004),
         head.patch("sopracciglia", brow, dark, 0.0030, 220, soft=0.003),
