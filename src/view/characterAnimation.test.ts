@@ -82,31 +82,40 @@ describe("animazioni del personaggio", () => {
 
   it("il mixer sfuma e tiene la somma a 1", () => {
     const mixer = new ClipMixer("idle");
-    mixer.update(0.05, { weights: { push: 1 }, speeds: {} }, 0.2);
+    mixer.update(0.05, { weights: { push: 1 } }, 0.2);
     const sum = Object.values(mixer.weights).reduce((a, b) => a + b, 0);
     expect(sum).toBeCloseTo(1);
     expect(mixer.weights.push).toBeGreaterThan(0);
     expect(mixer.dominant).toBe("idle");
-    for (let i = 0; i < 40; i++) mixer.update(0.05, { weights: { push: 1 }, speeds: {} }, 0.2);
+    for (let i = 0; i < 40; i++) mixer.update(0.05, { weights: { push: 1 } }, 0.2);
     expect(mixer.dominant).toBe("push");
   });
 
-  it("un'animazione che si vede ancora cede il suo peso a un'altra e può ripartire da zero", () => {
+  it("un'animazione che riparte mentre si vede ancora lascia sfumare la posa in cui era", () => {
     const mixer = new ClipMixer("jump_takeoff");
-    mixer.update(0.1, { weights: { air: 1 }, speeds: {} }, 0.2);
-    expect(mixer.weights.jump_takeoff).toBeGreaterThan(0.1);
-    mixer.move("jump_takeoff", "air");
+    mixer.restart("jump_takeoff", 0.2);
     expect(mixer.weights.jump_takeoff).toBe(0);
-    expect(mixer.weights.air).toBeCloseTo(1);
-    mixer.update(1 / 60, { weights: { jump_takeoff: 1 }, speeds: {} }, 0.2);
-    expect(mixer.weights.jump_takeoff).toBeLessThan(0.05);
-    expect(Object.values(mixer.weights).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
+    expect(mixer.leaving).toMatchObject([{ clip: "jump_takeoff", time: 0.2, weight: 1 }]);
+    const sum = () => [...Object.values(mixer.weights), ...mixer.leaving.map((l) => l.weight)].reduce((a, b) => a + b, 0);
+    mixer.update(1 / 60, { weights: { jump_takeoff: 1 } }, 0.2);
+    expect(mixer.leaving[0].weight).toBeGreaterThan(0.95);
+    expect(sum()).toBeCloseTo(1);
+    for (let i = 0; i < 60; i++) mixer.update(1 / 60, { weights: { jump_takeoff: 1 } }, 0.2);
+    expect(mixer.leaving).toEqual([]);
+    expect(sum()).toBeCloseTo(1);
+  });
+
+  it("stacco e atterraggio sfumano più in fretta degli altri passaggi", () => {
+    const usual = chooseClips(base).fade;
+    expect(chooseClips({ ...base, state: "airborne", sinceJump: 0.1 }).fade).toBeLessThan(usual);
+    expect(chooseClips({ ...base, sinceLanding: 0.1 }).fade).toBeLessThan(usual);
+    expect(chooseClips({ ...base, state: "airborne" }).fade).toBe(usual);
   });
 
   it("un passaggio parte piano invece che di colpo, e dura uguale a 30 e a 120 fps", () => {
     const after = (seconds: number, fps: number) => {
       const mixer = new ClipMixer("idle");
-      for (let i = 0; i < Math.round(seconds * fps); i++) mixer.update(1 / fps, { weights: { push: 1 }, speeds: {} }, 0.2);
+      for (let i = 0; i < Math.round(seconds * fps); i++) mixer.update(1 / fps, { weights: { push: 1 } }, 0.2);
       return mixer.weights.push;
     };
     expect(after(1 / 60, 60)).toBeLessThan(after(2 / 60, 60) - after(1 / 60, 60));

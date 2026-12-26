@@ -89,25 +89,35 @@ export const ANIMATION_TUNING = {
 export interface ClipTargets {
   weights: Partial<Record<ClipName, number>>;
   speeds: Partial<Record<ClipName, number>>;
+  /** Tempo di sfumatura con cui arrivarci (s). */
+  fade: number;
+}
+
+/** Le animazioni che hanno anche la versione in fakie. */
+type StanceClip = { [C in ClipName]: `${C}_fakie` extends ClipName ? C : never }[ClipName];
+
+function inStance(clip: StanceClip, fakie: boolean): ClipName {
+  return fakie ? `${clip}_fakie` : clip;
 }
 
 /** Sceglie le animazioni e i loro pesi (somma 1) dallo stato dello skater. */
 export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTargets {
-  if (s.state === "bailing") return { weights: {}, speeds: {} };
+  if (s.state === "bailing") return { weights: {}, speeds: {}, fade: t.fade };
   if (s.state === "airborne") {
-    const clip: ClipName = s.sinceJump < t.takeoff ? (s.fakie ? "jump_takeoff_fakie" : "jump_takeoff") : s.fakie ? "air_fakie" : "air";
-    return { weights: { [clip]: 1 }, speeds: {} };
+    const takingOff = s.sinceJump < t.takeoff;
+    const clip = inStance(takingOff ? "jump_takeoff" : "air", s.fakie);
+    return { weights: { [clip]: 1 }, speeds: {}, fade: takingOff ? t.takeoffFade : t.fade };
   }
-  if (s.state === "grinding") return { weights: { soul: 1 }, speeds: {} };
+  if (s.state === "grinding") return { weights: { soul: 1 }, speeds: {}, fade: t.fade };
 
   const weights: Partial<Record<ClipName, number>> = {};
   const speeds: Partial<Record<ClipName, number>> = {};
   if (s.sinceLanding < t.landImpact) {
-    weights[s.fakie ? "land_impact_fakie" : "land_impact"] = 1;
+    weights[inStance("land_impact", s.fakie)] = 1;
   } else if (s.sinceLanding < t.landHold) {
-    weights[s.fakie ? "land_recover_fakie" : "land_recover"] = 1;
+    weights[inStance("land_recover", s.fakie)] = 1;
   } else if (s.drive.kind === "push") {
-    const clip: ClipName = s.fakie ? "push_fakie" : "push";
+    const clip = inStance("push", s.fakie);
     const ratio = s.maxPushSpeed > 0 ? Math.min(1, s.speed / s.maxPushSpeed) : 1;
     weights[clip] = 1;
     speeds[clip] = t.pushSlow + (t.pushFast - t.pushSlow) * ratio;
@@ -122,7 +132,7 @@ export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTarget
       if (fast > 0) rest.glide_fast = fast;
     }
     const brake = s.drive.kind === "brake" ? clamp01(s.drive.amount) : 0;
-    if (brake > 0) weights[s.fakie ? "brake_fakie" : "brake"] = brake;
+    if (brake > 0) weights[inStance("brake", s.fakie)] = brake;
     for (const k of Object.keys(rest) as ClipName[]) {
       if (1 - brake > 0) weights[k] = rest[k]! * (1 - brake);
     }
@@ -131,9 +141,17 @@ export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTarget
   const crouch = clamp01(s.jumpCharge);
   if (crouch > 0) {
     for (const k of Object.keys(weights) as ClipName[]) weights[k]! *= 1 - crouch;
-    weights[s.fakie ? "jump_charge_fakie" : "jump_charge"] = crouch;
+    weights[inStance("jump_charge", s.fakie)] = crouch;
   }
-  return { weights, speeds };
+  return { weights, speeds, fade: s.sinceLanding < t.landHold ? t.landFade : t.fade };
+}
+
+/** Una posa che si sta lasciando: l'animazione è già ripartita, ma quella vecchia resta ferma qui e sfuma. */
+interface LeavingPose {
+  clip: ClipName;
+  time: number;
+  weight: number;
+  average: number;
 }
 
 /**
@@ -142,6 +160,7 @@ export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTarget
  */
 export class ClipMixer {
   readonly weights: Record<ClipName, number>;
+  leaving: LeavingPose[] = [];
   private readonly average: Record<ClipName, number>;
 
   constructor(initial: ClipName = "idle") {
@@ -149,7 +168,7 @@ export class ClipMixer {
     this.average = { ...this.weights };
   }
 
-  update(dt: number, targets: ClipTargets, fade: number): void {
+  update(dt: number, targets: Pick<ClipTargets, "weights">, fade: number): void {
     const step = fade > 0 ? 1 - Math.exp((-2 * dt) / fade) : 1;
     let total = 0;
     for (const clip of CLIPS) {
@@ -157,15 +176,22 @@ export class ClipMixer {
       this.weights[clip] += (this.average[clip] - this.weights[clip]) * step;
       total += this.weights[clip];
     }
-    if (total > 0) for (const clip of CLIPS) this.weights[clip] /= total;
+    for (const pose of this.leaving) {
+      pose.average -= pose.average * step;
+      pose.weight += (pose.average - pose.weight) * step;
+      total += pose.weight;
+    }
+    if (total > 0) {
+      for (const pose of this.leaving) pose.weight /= total;
+      for (const clip of CLIPS) this.weights[clip] /= total;
+    }
+    this.leaving = this.leaving.filter((pose) => pose.weight > MIN_WEIGHT);
   }
 
-  /** Passa tutto il peso di un'animazione a un'altra che in quel momento ha la stessa posa. */
-  move(from: ClipName, to: ClipName): void {
-    for (const values of [this.weights, this.average]) {
-      values[to] += values[from];
-      values[from] = 0;
-    }
+  /** L'animazione ricomincia da peso zero; se si vedeva ancora, la posa in cui era (al tempo `time`) resta e sfuma, senza scatti. */
+  restart(clip: ClipName, time: number): void {
+    if (this.weights[clip] > MIN_WEIGHT) this.leaving.push({ clip, time, weight: this.weights[clip], average: this.average[clip] });
+    this.weights[clip] = this.average[clip] = 0;
   }
 
   get dominant(): ClipName {

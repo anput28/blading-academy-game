@@ -45,17 +45,19 @@ export class CharacterView implements GameModule {
     avatar.root.parent = this.body;
     events.on("skater:jump", () => {
       this.sinceJump = 0;
-      // con due salti ravvicinati lo stacco di prima si vede ancora, fermo nella posa del volo: ripartire darebbe uno scatto
-      this.mixer.move("jump_takeoff", "air");
-      this.mixer.move("jump_takeoff_fakie", "air_fakie");
-      this.times.jump_takeoff = this.times.jump_takeoff_fakie = 0;
+      for (const clip of ["jump_takeoff", "jump_takeoff_fakie"] as const) this.restart(clip);
     });
     events.on("skater:land", () => {
       this.sinceLanding = 0;
-      this.times.land_impact = this.times.land_impact_fakie = 0;
+      for (const clip of ["land_impact", "land_impact_fakie"] as const) this.restart(clip);
       // il ritorno aspetta la fine dell'impatto, così comincia dalla sua prima posa
-      this.times.land_recover = this.times.land_recover_fakie = -ANIMATION_TUNING.landImpact;
+      for (const clip of ["land_recover", "land_recover_fakie"] as const) this.restart(clip, -ANIMATION_TUNING.landImpact);
     });
+  }
+
+  private restart(clip: ClipName, from = 0): void {
+    this.mixer.restart(clip, Math.max(0, this.times[clip]));
+    this.times[clip] = from;
   }
 
   get position(): Vector3 {
@@ -123,8 +125,8 @@ export class CharacterView implements GameModule {
     for (const clip of FROM_START) {
       if (targets.weights[clip] && this.mixer.weights[clip] < RESTART_WEIGHT) this.times[clip] = 0;
     }
-    this.mixer.update(dt, targets, this.fade());
-    const entries = [];
+    this.mixer.update(dt, targets, targets.fade);
+    const entries = this.mixer.leaving.map(({ clip, weight, time }) => ({ name: clip, weight, time }));
     for (const clip of CLIPS) {
       const weight = this.mixer.weights[clip];
       const duration = this.avatar.duration(clip);
@@ -134,12 +136,6 @@ export class CharacterView implements GameModule {
       if (weight > MIN_WEIGHT) entries.push({ name: clip, weight, time: Math.max(0, this.times[clip]) });
     }
     this.avatar.pose(entries);
-  }
-
-  private fade(): number {
-    if (this.sinceJump < ANIMATION_TUNING.takeoff) return ANIMATION_TUNING.takeoffFade;
-    const landing = this.skater.state === "rolling" && this.sinceLanding < ANIMATION_TUNING.landHold;
-    return landing ? ANIMATION_TUNING.landFade : ANIMATION_TUNING.fade;
   }
 
   /** Il corpo diventa inerte nella posa attuale, con lo slancio della corsa e un giro in avanti. */
