@@ -124,7 +124,7 @@ function land(s: Skater, hit: SphereHit): boolean {
     // Una parete presa di faccia è un ostacolo; il quarter su cui si torna già inclinati è un atterraggio
     const wall = steep && check.tilt > landing.maxTilt;
     if (!wall) {
-      s.velocity = projectOnPlane(s.velocity, hit.normal); // si scivola lungo la superficie: da qui il verso della caduta
+      s.velocity = projectOnPlane(s.velocity, hit.normal); // si scivola lungo la superficie
       if (s.speed > FAKIE_MIN_SPEED) s.fakie = check.yaw > 90;
     }
     s.bail({ cause: wall ? "wall" : "landing" });

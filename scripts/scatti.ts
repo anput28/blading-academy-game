@@ -61,8 +61,6 @@ interface Sequence {
   fakie?: boolean;
   /** Una caduta: la prima riga è la camera di gioco vera, e si misura quanto il corpo affonda o galleggia. */
   fall?: boolean;
-  /** Da quale angolo guardarla, rispetto ai pattini (gradi). */
-  turn?: number;
   /** Il luogo in cui si vede, se non è il Tombstoned. */
   location?: string;
 }
@@ -210,11 +208,12 @@ const SEQUENCES: Sequence[] = (() => {
     { name: "soul-uscita", at: onLedge(14.95, 1), phases: soul, from: 1.0, every: 0.06 },
     { name: "soul-uscita-fakie", at: onLedge(14.95, -1), phases: soul, from: 1.0, every: 0.06, fakie: true },
     { name: "ravvicinati-fakie", at: startFakie(4), phases: hops, from: 0.35, every: 0.15, fakie: true },
-    { name: "caduta-avanti", at: start(6), phases: spin(54), ...fall, turn: -54 },
-    { name: "caduta-fakie", at: start(6), phases: spin(130), ...fall, turn: 50, fakie: true },
+    { name: "caduta-avanti", at: start(6), phases: spin(54), ...fall },
+    { name: "caduta-traverso", at: start(6), phases: spin(88), ...fall },
+    { name: "caduta-fakie", at: start(6), phases: spin(130), ...fall, fakie: true },
     ...[{ name: "caduta-rampa", x: 0, z: -39 }, { name: "caduta-quarter", x: 6.6, z: -39.5 }].flatMap(({ name, x, z }) => [
-      { name, at: place(x, 0, z, 0, -1, 6), phases: spin(80), ...fall, turn: -80 },
-      { name: `${name}-fakie`, at: place(x, 0, z, 0, -1, 6), phases: spin(110), ...fall, turn: 70, fakie: true },
+      { name, at: place(x, 0, z, 0, -1, 6), phases: spin(80), ...fall },
+      { name: `${name}-fakie`, at: place(x, 0, z, 0, -1, 6), phases: spin(110), ...fall, fakie: true },
     ]),
     { name: "caduta-grind-fuori", at: `${behind(0, -1)} ${onLedge(14.95, 1)}`, phases: lean("KeyA"), ...slip },
     { name: "caduta-grind-dentro", at: `${behind(0, -1)} ${onLedge(14.95, 1)}`, phases: lean("KeyD"), ...slip, from: 0.85 },
@@ -422,11 +421,10 @@ async function sequences(page: Page): Promise<void> {
   await page.js(`window.onRail = () => { const s = game.skater, V = s.position.constructor, [a, b] = game.level.grindLines.find((l) => l.kind === "rail").points, along = b.subtract(a).normalize();
     s.respawn(); s.position = a.add(along.scale(0.3)).add(new V(0, 0.25, 0)); s.heading = along; s.velocity = along.scale(4); s.state = "airborne"; }; true`);
   for (const q of SEQUENCES.filter((q) => chosen(q) && (q.location ?? "tombstoned") === location)) {
-    const turn = q.turn ?? 0;
     const rows = [
       { ...SHEET_ROWS[0], angle: q.fakie ? 0 : 180, distance: 5, height: 2 },
-      { ...SHEET_ROWS[1], angle: 90 + turn, distance: 3.1, height: 1.1 },
-      { ...SHEET_ROWS[2], angle: 35 + turn, distance: 3.1, height: 1.5 },
+      { ...SHEET_ROWS[1], angle: 90, distance: 3.1, height: 1.1 },
+      { ...SHEET_ROWS[2], angle: 35, distance: 3.1, height: 1.5 },
     ];
     const gaps: number[] = [];
     const tiles: { input: Buffer; left: number; top: number }[] = [];

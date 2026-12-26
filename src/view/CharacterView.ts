@@ -21,7 +21,6 @@ const RAGDOLL_SPEED_KEPT = 0.8; // velocità conservata dal corpo che cade
 const RAGDOLL_TUMBLE = 0.5; // rotazione in avanti del corpo che cade, per m/s di velocità (rad/s)
 const RAGDOLL_TUMBLE_MAX = 4; // rotazione massima (rad/s)
 
-const MIN_FALL_SPEED = 0.2; // sotto questa velocità la marcia non ha un verso e il corpo resta girato com'è (m/s)
 const FROM_GRIND: ReadonlySet<ClipName> = new Set(["bail_grind", "bail_grind_mirror"]);
 
 /** Posizione e orientamento del corpo in una caduta animata; `starting` nel suo primo fotogramma. */
@@ -154,18 +153,13 @@ export class CharacterView implements GameModule {
   }
 
   /**
-   * Dove e come sta il corpo in una caduta animata: girato verso la marcia (in fakie le dà le spalle), o lungo la curva se
-   * cade dal grind, e inclinato come la superficie su cui scivola.
+   * Dove e come sta il corpo in una caduta animata: girato come i pattini al contatto, anche di traverso alla marcia, e
+   * inclinato come la superficie su cui scivola.
    */
   private fallPlace(dt: number): FallPlace {
     const s = this.skater;
     const starting = this.falling === null;
-    if (!this.falling) {
-      const travel = new Vector3(s.velocity.x, 0, s.velocity.z);
-      const alongTravel = s.fall?.cause !== "balance" && travel.length() > MIN_FALL_SPEED;
-      const ahead = alongTravel ? travel.normalize().scale(s.fakie ? -1 : 1) : s.heading.clone();
-      this.falling = { ahead, up: s.up.clone(), lift: 0, grounded: false };
-    }
+    this.falling ??= { ahead: s.heading.clone(), up: s.up.clone(), lift: 0, grounded: false };
     const f = this.falling;
     const radius = s.tuning.collision.wheelRadius;
     const ground = groundUnderFall(s.world, s.position.subtract(f.up.scale(radius)), f.ahead, f.up);
