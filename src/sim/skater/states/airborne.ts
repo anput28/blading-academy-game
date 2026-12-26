@@ -114,13 +114,20 @@ function land(s: Skater, hit: SphereHit): boolean {
   const check = checkLanding(s.up, hit.normal, s.heading, s.velocity, landing);
 
   if (check.outcome === "bail") {
-    // Contro una parete presa piano si scivola invece di cadere
     const into = -Vector3.Dot(s.velocity, hit.normal);
-    if (hit.normal.y < STEEP_NORMAL_Y && into < bail.wallBailSpeed) {
+    const steep = hit.normal.y < STEEP_NORMAL_Y;
+    // Contro una parete presa piano si scivola invece di cadere
+    if (steep && into < bail.wallBailSpeed) {
       if (into > 0) s.velocity.addInPlace(hit.normal.scale(into));
       return false;
     }
-    s.bail("landing");
+    // Una parete presa di faccia è un ostacolo; il quarter su cui si torna già inclinati è un atterraggio
+    const wall = steep && check.tilt > landing.maxTilt;
+    if (!wall) {
+      s.velocity = projectOnPlane(s.velocity, hit.normal); // si scivola lungo la superficie: da qui il verso della caduta
+      if (s.speed > FAKIE_MIN_SPEED) s.fakie = check.yaw > 90;
+    }
+    s.bail({ cause: wall ? "wall" : "landing" });
     return true;
   }
 

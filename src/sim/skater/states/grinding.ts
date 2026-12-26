@@ -181,9 +181,10 @@ function endGrind(s: Skater, c: GrindContact, cause: GrindEndCause): void {
 
 /** Si scende dalla curva dal lato in cui si pende: fermandosi (stall) o cadendo (equilibrio perso). */
 function dropOff(s: Skater, c: GrindContact, cause: "stall" | "balance"): void {
-  const push = travelRight(s, c).scale((c.balance.value >= 0 ? 1 : -1) * DROP_OFF_SPEED);
+  const side = c.balance.value >= 0 ? "right" : "left";
+  const push = travelRight(s, c).scale(side === "right" ? DROP_OFF_SPEED : -DROP_OFF_SPEED);
   endGrind(s, c, cause);
-  if (cause === "balance") s.bail("balance");
+  if (cause === "balance") s.bail({ cause: "balance", side });
   else s.leaveGround();
   s.velocity.addInPlace(push);
 }

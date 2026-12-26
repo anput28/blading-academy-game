@@ -4,7 +4,7 @@ import { EventBus } from "../../core/events";
 import type { SkaterEvents } from "./events";
 import { Skater } from "./Skater";
 import { createDefaultTuning } from "./tuning";
-import { DT, frame, run, spawn, TestWorld } from "./testSupport";
+import { DT, frame, run, SlopeWorld, spawn, TestWorld } from "./testSupport";
 
 describe("Skater", () => {
   it("spingendo accelera fino alla velocità massima di spinta e resta a terra", () => {
@@ -260,6 +260,52 @@ describe("Skater", () => {
       run(skater, 0.5);
       run(skater, tuning.bail.duration);
       expect(log).toEqual(["state rolling→bailing", "bail wall", "state bailing→rolling", "respawn"]);
+    });
+
+    it("in volo, forte contro una parete quasi verticale, è un urto e non un atterraggio sbagliato", () => {
+      const { bus, log } = recorder();
+      const tuning = createDefaultTuning();
+      const skater = new Skater(new TestWorld(2), tuning, spawn, bus);
+      skater.state = "airborne";
+      skater.position = new Vector3(0, 1.5, 1);
+      skater.velocity = new Vector3(0, 0, tuning.bail.wallBailSpeed + 2);
+      run(skater, 0.3);
+      expect(log.filter((entry) => entry.startsWith("bail"))).toEqual(["bail wall"]);
+      expect(skater.fall).toEqual({ cause: "wall" });
+    });
+
+    it.each([
+      { heading: 60, fakie: false },
+      { heading: 120, fakie: true },
+    ])("con i pattini a $heading gradi dalla marcia l'atterraggio sbagliato ha il verso più vicino (fakie: $fakie)", ({ heading, fakie }) => {
+      const { bus, log } = recorder();
+      const skater = new Skater(new TestWorld(), createDefaultTuning(), spawn, bus);
+      skater.state = "airborne";
+      skater.fakie = !fakie; // com'era allo stacco: conta come si tocca terra
+      const angle = heading * (Math.PI / 180);
+      skater.heading = new Vector3(Math.sin(angle), 0, Math.cos(angle));
+      skater.position = new Vector3(0, 0.3, 0);
+      skater.velocity = new Vector3(0, -1, 7);
+      run(skater, 0.3);
+      expect(log).toContain("bail landing");
+      expect(skater.fakie).toBe(fakie);
+    });
+
+    it.each([
+      { surface: "una rampa", normal: new Vector3(-0.8, 0.6, 0), velocity: new Vector3(0, -7, 0) },
+      { surface: "un quarter quasi verticale", normal: new Vector3(-0.9, 0.43, 0).normalize(), velocity: new Vector3(3, -7, 0) },
+    ])("ricadendo di traverso su $surface, già inclinati, è un atterraggio sbagliato e si scivola in discesa", ({ normal, velocity }) => {
+      const { bus, log } = recorder();
+      const skater = new Skater(new SlopeWorld(normal), createDefaultTuning(), spawn, bus);
+      skater.state = "airborne";
+      skater.up = normal.clone();
+      skater.heading = new Vector3(0, 0, 1);
+      skater.position = normal.scale(0.3);
+      skater.velocity = velocity;
+      for (let i = 0; i < 30 && skater.state === "airborne"; i++) run(skater, DT);
+      expect(log).toContain("bail landing");
+      expect(Vector3.Dot(skater.velocity, normal)).toBeCloseTo(0, 5);
+      expect(skater.velocity.x).toBeLessThan(-0.2);
     });
   });
 });

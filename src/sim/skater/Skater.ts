@@ -9,7 +9,7 @@ import { seededRandom } from "../grind/random";
 import { directionOf, type Direction, type GrindCatalog, type GrindFamily, loadGrindCatalog } from "../tricks/catalog";
 import type { CollisionWorld } from "./collisionWorld";
 import { KILL_Y, WORLD_UP } from "./constants";
-import type { SkaterEvents } from "./events";
+import type { Fall, SkaterEvents } from "./events";
 import { chargedJumpHeight, jumpSpeedForHeight } from "./skaterMath";
 import { airborne } from "./states/airborne";
 import { bailing } from "./states/bailing";
@@ -104,6 +104,8 @@ export class Skater implements GameModule {
   grindRequest: GrindRequest | null = null;
   /** Grind in corso (valido nello stato grinding). */
   grind: GrindContact | null = null;
+  /** L'ultima caduta (valida nello stato bailing). */
+  fall: Fall | null = null;
 
   readonly rails: RailNetwork;
   readonly catalog: GrindCatalog;
@@ -220,9 +222,10 @@ export class Skater implements GameModule {
     this.events.emit("skater:jump", { height });
   }
 
-  bail(cause: SkaterEvents["skater:bail"]["cause"]): void {
+  bail(fall: Fall): void {
+    this.fall = fall;
     this.setState("bailing");
-    this.events.emit("skater:bail", { cause });
+    this.events.emit("skater:bail", fall);
   }
 
   /** Ricorda il punto attuale come punto sicuro per rialzarsi. */

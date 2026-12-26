@@ -124,6 +124,23 @@ describe("grind Soul (ADR 0007)", () => {
     expect(end(held.log).cause).toBe("end");
   });
 
+  it.each([
+    { side: "right", push: 1, fakie: false },
+    { side: "left", push: -1, fakie: false },
+    { side: "right", push: 1, fakie: true },
+    { side: "left", push: -1, fakie: true },
+  ] as const)("perdendo l'equilibrio cade dal lato in cui pende, rispetto alla marcia ($side, fakie: $fakie)", ({ side, push, fakie }) => {
+    const { skater } = setup({ tuning: createDefaultTuning() });
+    approach(skater, new Vector3(0, 0, 5), new Vector3(0, 0, fakie ? -1 : 1));
+    skater.step(DT, frame({}, { soul: "pressed" }));
+    for (let i = 0; i < 120 && skater.grind; i++) skater.step(DT, frame({ x: push }));
+    expect(skater.state).toBe("bailing");
+    expect(skater.fall).toEqual({ cause: "balance", side });
+    expect(skater.fakie).toBe(fakie);
+    run(skater, 0.3);
+    expect(Math.sign(skater.position.x)).toBe(push); // marcia verso +z: la destra è +x
+  });
+
   it("arrivando all'indietro è Fakie", () => {
     const { skater, log } = setup();
     approach(skater, new Vector3(0, 0, 5), new Vector3(0, 0, -1));

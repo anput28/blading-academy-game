@@ -3,13 +3,14 @@
  *
  *   npm run scatti -- foto <cartella>        le inquadrature fisse del luogo, sempre uguali
  *   npm run scatti -- personaggio <cartella> il personaggio da vicino: mezzo busto e pose, al sole e in ombra; le 6 pose estreme anche in un foglio
- *   npm run scatti -- animazioni <cartella>  ogni animazione in una sequenza di immagini, un foglio per animazione, passaggi compresi
+ *   npm run scatti -- animazioni <cartella>  ogni animazione in una sequenza di immagini, un foglio per animazione, passaggi compresi;
+ *                                            per le cadute anche quanto il corpo affonda o galleggia
  *   npm run scatti -- grind <cartella>       un foglio per grind: la posa da più lati, i pattini da vicino e l'inclinazione, su ledge e rail
  *   npm run scatti -- fps <cartella>         come su uno schermo a 60 Hz: è la misura da riportare nei ticket
  *   npm run scatti -- fps-libero <cartella>  senza limite di fotogrammi: quanto margine resta
  *
  * Opzioni:
- *   --luogo test-park        un altro luogo (di base il Tombstoned); `grind` usa sempre il park di prova
+ *   --luogo test-park        un altro luogo (di base il Tombstoned); con `animazioni` solo la caduta dal rail; `grind` usa sempre il park di prova
  *   --personaggio capsula    la capsula di prova al posto del personaggio
  *   --solo sole              con `personaggio`, `animazioni` e `grind`, solo quelli il cui nome comincia così
  *   --indirizzo <url>        di base http://localhost:5173
@@ -58,6 +59,12 @@ interface Sequence {
   every: number;
   /** Va all'indietro: la camera di gioco lo vede da davanti. */
   fakie?: boolean;
+  /** Una caduta: la prima riga è la camera di gioco vera, e si misura quanto il corpo affonda o galleggia. */
+  fall?: boolean;
+  /** Da quale angolo guardarla, rispetto ai pattini (gradi). */
+  turn?: number;
+  /** Il luogo in cui si vede, se non è il Tombstoned. */
+  location?: string;
 }
 
 interface Place {
@@ -128,7 +135,7 @@ const PORTRAITS: { shot: Shot; views: View[] }[] = (() => {
     views: full,
   });
   const fall = (name: string, wait: number) => ({
-    shot: { name, at: `${place(...SUN, 0.12, 1, 6)} advance(20); game.skater.bail("wall");`, hold: [], wait },
+    shot: { name, at: `${place(...SUN, 0.12, 1, 6)} advance(20); game.skater.bail({ cause: "wall" });`, hold: [], wait },
     views: full,
   });
   const portraits: { shot: Shot; views: View[] }[] = [
@@ -172,7 +179,15 @@ const SEQUENCES: Sequence[] = (() => {
   const short = [{ hold: jump, seconds: 0.1 }, { hold: free, seconds: 0.5 }];
   // sul ledge squadrato: aggancio subito, uscita con salto dopo circa un secondo; "sinistra" è l'altro spigolo
   const onLedge = (x: number, side: 1 | -1) => `${place(x, 1.95, -32, 0, -side, side * 5)} game.skater.state = "airborne";`;
+  const onCoping = `${place(9, 2.85, -11, 0, 1, 4)} game.skater.state = "airborne";`;
   const soul = [{ hold: ["KeyV"], seconds: 0.1 }, { hold: free, seconds: 0.75 }, { hold: jump, seconds: 0.25 }, { hold: free, seconds: 0.9 }];
+  // un salto con una rotazione (540 gradi al secondo) che finisce di traverso; la camera si mette alle spalle prima di partire
+  const spin = (degrees: number) => [{ hold: ["KeyW"], seconds: 0.8 }, { hold: ["KeyW", "Space"], seconds: 0.5 }, { hold: ["KeyD"], seconds: degrees / 540 }, { hold: free, seconds: 3 }];
+  const behind = (dx: number, dz: number) => `${place(...SUN, dx, dz, 3)} advance(8);`;
+  // nel grind si tiene premuto un lato finché si perde l'equilibrio
+  const lean = (side: string) => [{ hold: ["KeyV"], seconds: 0.1 }, { hold: free, seconds: 0.4 }, { hold: [side], seconds: 2.2 }];
+  const fall = { from: 2.0, every: 0.12, fall: true };
+  const slip = { from: 1.25, every: 0.12, fall: true };
   const hops = [{ hold: free, seconds: 0.3 }, ...short, ...short, ...short];
   return [
     { name: "fermo", at: start(0), phases: [{ hold: free, seconds: 9 }], from: 1, every: 7 / 8 },
@@ -191,10 +206,24 @@ const SEQUENCES: Sequence[] = (() => {
     { name: "soul-fakie", at: onLedge(14.95, -1), phases: soul, from: 0.08, every: 0.06, fakie: true },
     { name: "soul-fakie-sinistra", at: onLedge(14.15, -1), phases: soul, from: 0.08, every: 0.06, fakie: true },
     { name: "soul-sinistra", at: onLedge(14.15, 1), phases: soul, from: 0.08, every: 0.06 },
-    { name: "soul-coping", at: `${place(9, 2.85, -11, 0, 1, 4)} game.skater.state = "airborne";`, phases: soul, from: 0.08, every: 0.09 },
+    { name: "soul-coping", at: onCoping, phases: soul, from: 0.08, every: 0.09 },
     { name: "soul-uscita", at: onLedge(14.95, 1), phases: soul, from: 1.0, every: 0.06 },
     { name: "soul-uscita-fakie", at: onLedge(14.95, -1), phases: soul, from: 1.0, every: 0.06, fakie: true },
     { name: "ravvicinati-fakie", at: startFakie(4), phases: hops, from: 0.35, every: 0.15, fakie: true },
+    { name: "caduta-avanti", at: start(6), phases: spin(54), ...fall, turn: -54 },
+    { name: "caduta-fakie", at: start(6), phases: spin(130), ...fall, turn: 50, fakie: true },
+    ...[{ name: "caduta-rampa", x: 0, z: -39 }, { name: "caduta-quarter", x: 6.6, z: -39.5 }].flatMap(({ name, x, z }) => [
+      { name, at: place(x, 0, z, 0, -1, 6), phases: spin(80), ...fall, turn: -80 },
+      { name: `${name}-fakie`, at: place(x, 0, z, 0, -1, 6), phases: spin(110), ...fall, turn: 70, fakie: true },
+    ]),
+    { name: "caduta-grind-fuori", at: `${behind(0, -1)} ${onLedge(14.95, 1)}`, phases: lean("KeyA"), ...slip },
+    { name: "caduta-grind-dentro", at: `${behind(0, -1)} ${onLedge(14.95, 1)}`, phases: lean("KeyD"), ...slip, from: 0.85 },
+    { name: "caduta-grind-fakie", at: `${behind(0, 1)} ${onLedge(14.95, -1)}`, phases: lean("KeyA"), ...slip, fakie: true },
+    { name: "caduta-coping", at: `${behind(0, 1)} ${onCoping}`, phases: lean("KeyA"), ...slip },
+    { name: "caduta-coping-destra", at: `${behind(0, 1)} ${onCoping}`, phases: lean("KeyD"), ...slip, from: 0.85 },
+    { name: "caduta-rail", at: "onRail();", phases: lean("KeyA"), ...slip, location: "test-park" },
+    { name: "caduta-rail-destra", at: "onRail();", phases: lean("KeyD"), ...slip, from: 0.75, location: "test-park" },
+    { name: "urto-in-volo", at: `${behind(0, 1)} ${place(0, 1.2, -3, 0, 1, 7)} game.skater.state = "airborne";`, phases: [{ hold: free, seconds: 2 }], ...fall, from: 0.2 },
   ];
 })();
 
@@ -225,7 +254,7 @@ const { positionals, values } = parseArgs({
   },
 });
 const [mode, out] = positionals;
-if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo) || (["personaggio", "animazioni"].includes(mode) && values.luogo !== "tombstoned")) {
+if (!MODES.includes(mode) || !out || !Object.hasOwn(PLACES, values.luogo) || (mode === "personaggio" && values.luogo !== "tombstoned")) {
   console.error(`Uso: npm run scatti -- <${MODES.join("|")}> <cartella> [--luogo ${Object.keys(PLACES).join("|")}] [--personaggio capsula] [--solo <nome>] [--indirizzo <url>]`);
   process.exit(1);
 }
@@ -371,16 +400,35 @@ async function portraits(page: Page): Promise<void> {
   }
 }
 
+/** Un'immagine dalla camera di gioco, dov'è in questo momento, con il tempo fermo. */
+async function gameView(page: Page, crop: Crop): Promise<Buffer> {
+  await page.js(`new Promise((r) => requestAnimationFrame(() => { const engine = game.scene.getEngine(), time = engine.getDeltaTime;
+    engine.getDeltaTime = () => 0; advance(1); engine.getDeltaTime = time; requestAnimationFrame(() => r(true)); }))`);
+  return page.screenshot(crop);
+}
+
+/** Distanza tra il corpo in posa e la superficie sotto di lui, nel punto più vicino (m): negativa se affonda. Prova un vertice ogni dodici. */
+async function groundGap(page: Page): Promise<number> {
+  return (await page.js(`{ const V = game.skater.position.constructor, up = new V(0, 0.4, 0), down = new V(0, 3, 0), radius = 0.005; let gap = Infinity;
+    for (const mesh of game.scene.meshes.filter((m) => m.skeleton)) { mesh.skeleton.prepare(true); const p = mesh.getPositionData(true), world = mesh.computeWorldMatrix(true);
+      for (let i = 0; i < p.length; i += 36) { const v = V.TransformCoordinates(new V(p[i], p[i + 1], p[i + 2]), world), hit = game.skater.world.castSphere(v.add(up), v.subtract(down), radius);
+        if (hit && hit.fraction > 0) gap = Math.min(gap, (v.y - hit.point.y) * hit.normal.y); } } gap; }`)) as number;
+}
+
 /** Un foglio per sequenza: una colonna per istante; nelle righe la camera di gioco, il lato e il tre quarti da davanti. */
 async function sequences(page: Page): Promise<void> {
   const [width, height] = [300, 390];
   await addPortraitCamera(page);
-  for (const q of SEQUENCES.filter(chosen)) {
+  await page.js(`window.onRail = () => { const s = game.skater, V = s.position.constructor, [a, b] = game.level.grindLines.find((l) => l.kind === "rail").points, along = b.subtract(a).normalize();
+    s.respawn(); s.position = a.add(along.scale(0.3)).add(new V(0, 0.25, 0)); s.heading = along; s.velocity = along.scale(4); s.state = "airborne"; }; true`);
+  for (const q of SEQUENCES.filter((q) => chosen(q) && (q.location ?? "tombstoned") === location)) {
+    const turn = q.turn ?? 0;
     const rows = [
       { ...SHEET_ROWS[0], angle: q.fakie ? 0 : 180, distance: 5, height: 2 },
-      { ...SHEET_ROWS[1], angle: 90, distance: 3.1, height: 1.1 },
-      { ...SHEET_ROWS[2], angle: 35, distance: 3.1, height: 1.5 },
+      { ...SHEET_ROWS[1], angle: 90 + turn, distance: 3.1, height: 1.1 },
+      { ...SHEET_ROWS[2], angle: 35 + turn, distance: 3.1, height: 1.5 },
     ];
+    const gaps: number[] = [];
     const tiles: { input: Buffer; left: number; top: number }[] = [];
     const shots = Array.from({ length: FRAMES }, (_, i) => Math.round((q.from + i * q.every) * 60));
     let frame = 0;
@@ -394,10 +442,11 @@ async function sequences(page: Page): Promise<void> {
         frame = at;
         if (at === end) break;
         for (const [row, { crop, angle, distance, height: eye }] of rows.entries()) {
-          const image = await portrait(page, { angle, distance, height: eye, target: 0.85 }, crop);
+          const image = q.fall && row === 0 ? await gameView(page, SHEET_ROWS[1].crop) : await portrait(page, { angle, distance, height: eye, target: 0.85 }, crop);
           const input = await sharp(image).resize(width, height).toBuffer();
           tiles.push({ input, left: shots.indexOf(at) * width, top: row * height });
         }
+        if (q.fall && (await page.js(`game.skater.state === "bailing" && game.skater.fall.cause !== "wall"`))) gaps.push(await groundGap(page));
       }
       await page.js(`${hold.map((k) => key("keyup", k)).join("")} true`);
     }
@@ -406,6 +455,7 @@ async function sequences(page: Page): Promise<void> {
       .jpeg({ quality: 90 })
       .toFile(path.join(out, `${q.name}.jpg`));
     console.log(q.name, `${tiles.length / rows.length} istanti, uno ogni ${q.every.toFixed(2)} s`);
+    if (q.fall) console.log("  distanza da terra (cm, negativa se affonda):", gaps.map((gap) => (gap * 100).toFixed(1)).join("  ") || "nessuna caduta animata");
   }
 }
 

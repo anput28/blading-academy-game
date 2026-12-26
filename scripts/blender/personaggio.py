@@ -353,6 +353,30 @@ def build_clips(rig, clips, arms):
         raise RuntimeError(f"animazioni non trovate: {sorted(missing)}")
 
 
+def rest_on_ground(rig, objects, clip, contact=0):
+    """Alza o abbassa il corpo in ogni fotogramma perché il suo punto più basso, vestiti compresi, stia a terra (z = 0).
+
+    contact: il fotogramma in cui tocca terra; prima è in aria, e si alza soltanto se affonderebbe.
+    """
+    action = bpy.data.actions[clip]
+    rig.animation_data.action = action
+    rig.animation_data.action_slot = action.slots[0]
+    frames = range(int(action.frame_end) + 1)
+    lows = []
+    for frame in frames:
+        bpy.context.scene.frame_set(frame)
+        graph = bpy.context.evaluated_depsgraph_get()
+        lows.append(min((obj.matrix_world @ v.co).z for obj in objects for v in obj.evaluated_get(graph).data.vertices))
+    for frame, low in zip(frames, lows):
+        bpy.context.scene.frame_set(frame)
+        up = V((0, 0, -low if frame >= contact else max(0.0, -low)))
+        for name in ("pelvis", "foot_ik_l", "foot_ik_r"):
+            bone = rig.pose.bones[name]
+            bone.location += rig.data.bones[name].matrix_local.to_3x3().inverted() @ up
+            bone.keyframe_insert("location", frame=frame)
+    print(f"[{clip}] corretto in altezza da {-max(lows) * 100:.1f} a {-min(lows) * 100:.1f} cm")
+
+
 def reset_pose(rig):
     rig.animation_data.action = None
     for pb in rig.pose.bones:

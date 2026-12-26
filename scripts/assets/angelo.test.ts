@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CLIPS, type ClipName } from "../../src/view/characterAnimation.ts";
+import { ANIMATION_TUNING, CLIPS, type ClipName } from "../../src/view/characterAnimation.ts";
 import { COPING_REST } from "../../src/view/grindStance.ts";
 import { type Frame, framesOf, gazeAngles, shoulderTwist } from "./clipSampler.ts";
 import { createIO } from "./io.ts";
@@ -138,6 +138,54 @@ describe("Angelo pubblicato, gambe", () => {
       expect(turned).toBeLessThan(110);
       expect(extension(frame, "r")).toBeGreaterThan(0.89);
     }
+  });
+});
+
+describe("Angelo pubblicato, cadute", () => {
+  const FPS = 30;
+  const contact = Math.round(ANIMATION_TUNING.fallContact * FPS);
+
+  it.each([
+    { clip: "bail_knees", from: 0 },
+    { clip: "bail_back", from: 0 },
+    { clip: "bail_grind", from: contact },
+    { clip: "bail_grind_mirror", from: contact },
+  ])("$clip: da quando tocca terra il corpo ci resta appoggiato, senza affondare né galleggiare", ({ clip, from }) => {
+    const frames = framesOf(published, clip);
+    for (const [i, frame] of frames.entries()) {
+      if (i % 3 !== 0 && i !== from) continue;
+      expect(frame.lowest(), `fotogramma ${i}`).toBeGreaterThan(-0.01);
+      if (i >= from) expect(frame.lowest(), `fotogramma ${i}`).toBeLessThan(0.01);
+    }
+  });
+
+  it("bail_knees: scivola sulle ginocchia, con i pattini dietro e il viso avanti", () => {
+    for (const frame of framesOf(published, "bail_knees").slice(12)) {
+      for (const side of ["l", "r"]) {
+        expect(frame.bone(`calf_${side}`)[1]).toBeLessThan(0.16);
+        expect(frame.bone(`foot_${side}`)[2]).toBeLessThan(frame.bone(`calf_${side}`)[2] - 0.2);
+      }
+      expect(Math.abs(gazeAngles(frame).turn)).toBeLessThan(30);
+    }
+  });
+
+  it("bail_back: finisce seduto, con i pattini davanti e le mani dietro", () => {
+    const end = framesOf(published, "bail_back").at(-1)!;
+    expect(end.bone("pelvis")[1]).toBeLessThan(0.25);
+    for (const side of ["l", "r"]) {
+      expect(end.bone(`foot_${side}`)[2]).toBeGreaterThan(end.bone("pelvis")[2] + 0.35);
+      expect(end.bone(`hand_${side}`)[2]).toBeLessThan(end.bone("pelvis")[2] + 0.05);
+    }
+  });
+
+  it.each([
+    { clip: "bail_grind", side: 1 },
+    { clip: "bail_grind_mirror", side: -1 },
+  ])("$clip: finisce seduto dal suo lato, con le gambe verso il rail", ({ clip, side }) => {
+    const end = framesOf(published, clip).at(-1)!;
+    expect(end.bone("pelvis")[1]).toBeLessThan(0.25);
+    expect(end.bone("pelvis")[0] * side).toBeGreaterThan(0.2);
+    for (const foot of ["foot_l", "foot_r"]) expect(end.bone(foot)[0] * side).toBeLessThan(0);
   });
 });
 

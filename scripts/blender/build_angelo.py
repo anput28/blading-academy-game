@@ -22,7 +22,7 @@ import crea_nico as N  # noqa: E402
 import nico_pose  # noqa: E402
 from pattino_aggressive import build_skate  # noqa: E402
 from personaggio import (  # noqa: E402
-    Head, add_half_bones, attach, build_clips, decimate, ellipse, export, follow, garment, paint, piece, ramp, reset_pose, share_joint, triangles,
+    Head, add_half_bones, attach, build_clips, decimate, ellipse, export, follow, garment, paint, piece, ramp, reset_pose, rest_on_ground, share_joint, triangles,
 )
 from protezioni import build_helmet, build_wrist_guards  # noqa: E402
 
@@ -33,7 +33,10 @@ HEAD_SCALE = 1.14
 # le animazioni che il gioco usa (CLIPS in src/view/characterAnimation.ts): se ne manca una, `npm run assets` la segnala
 CLIPS = {"idle", "glide_slow", "glide_fast", "glide_fakie", "push", "push_fakie", "brake", "brake_fakie", "jump_charge",
          "jump_charge_fakie", "jump_takeoff", "jump_takeoff_fakie", "air", "air_fakie", "land_impact", "land_impact_fakie",
-         "land_recover", "land_recover_fakie", "soul", "soul_fakie", "soul_mirror", "soul_mirror_fakie"}
+         "land_recover", "land_recover_fakie", "soul", "soul_fakie", "soul_mirror", "soul_mirror_fakie", "bail_knees", "bail_back", "bail_grind", "bail_grind_mirror"}
+
+# le cadute, appoggiate a terra misurando il corpo: fotogramma in cui lo toccano (rest_on_ground)
+FALLS = {"bail_knees": 0, "bail_back": 0, "bail_grind": 9, "bail_grind_mirror": 9}
 
 # gradi di apertura delle braccia (sinistra, destra), dove le maniche entrerebbero nelle cosce (controlla_vestiti.py)
 OPEN_ARMS = {"push": (17, 17), "land_impact": (13, 13), "land_recover": (13, 13)}
@@ -258,6 +261,8 @@ def main():
     for obj in pieces:
         print(f"[angelo] {obj.name}: {triangles(obj)} triangoli")
     build_clips(rig, CLIPS, OPEN_ARMS)
+    for clip, contact in FALLS.items():
+        rest_on_ground(rig, pieces, clip, contact)
     reset_pose(rig)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, "angelo-stilizzato.blend"))
     export(pieces, "angelo", os.path.join(out_dir, "export", "angelo.glb"))

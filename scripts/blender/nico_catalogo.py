@@ -342,18 +342,54 @@ def build(arm, ns):
     make_action(arm, "grind_exit_end", [(0, soul0), (6, ge2), (12, land_hit), (17, land1), (30, glide0)])
 
     # ------------------------------------------------------------------ Cadute e rialzi
-    # bail_knees: in avanti sulle ginocchiere
-    make_action(arm, "bail_knees", [(0, b0), (8, b1), (16, b2), (24, b3), (40, b3)])
-    knees_end = b3
+    # Le tre cadute del gioco: l'altezza da terra la corregge rest_on_ground (personaggio.py), misurando il corpo.
+    # bail_knees: le ginocchia vanno giù in avanti, si scivola sulle ginocchiere con il busto indietro e le braccia larghe,
+    # poi rallentando ci si siede sui talloni e una mano tocca terra
+    def kneeling(back_foot, ankle, pitch):
+        return feet(0.14, back_foot, -0.14, back_foot + 0.02, lz=ankle, rz=ankle, lrot=(pitch, 0, 5), rrot=(pitch, 0, -5))
+    kn0 = merge(crouch_pose(0), hips(0, 0.03, -0.32, 16), arms((-40, 10, -10, -44), (-36, 10, -10, -48)))
+    kn1 = merge(base, hips(0, -0.05, -0.40, 6), back(24, 10, -14, -16), arms((-70, -14, -8, -30), (-62, -8, -8, -36)), kneeling(0.16, 0.22, 42))
+    kn2 = merge(base, hips(0, -0.08, -0.44, 0), back(24, 12, -16, -18), arms((-56, 2, -8, -34), (-48, 6, -8, -40)), kneeling(0.31, 0.25, 88))
+    kn3 = merge(base, hips(0, 0.0, -0.46, -14), back(10, 6, -4, -6), arms((-30, -18, -4, -30), (-22, -14, -4, -34)), kneeling(0.32, 0.225, 98))
+    knees_end = add(merge(base, hips(0.01, 0.13, -0.60, 14), back(34, 14, -14, -14), arms((-62, 18, 0, -12), (-30, 30, 6, -46)),
+                          {"hand.L": (30, 0, 0)}, kneeling(0.27, 0.16, 108)), torso(-10))
+    make_action(arm, "bail_knees", [(0, kn0), (5, kn1), (9, kn2), (17, kn3), (30, knees_end), (44, knees_end)], flow=True)
 
-    # bail_back: i pattini vanno avanti, si cade seduti, mani dietro a parare
+    # bail_back: in fakie i pattini restano indietro rispetto al corpo, che cade seduto; rotola appena sulla schiena e torna su,
+    # con le mani dietro
+    def sitting(ahead, ankle, pitch):
+        return feet(0.13, -ahead, -0.14, 0.05 - ahead, lz=ankle, rz=ankle, lrot=(pitch, 0, 12), rrot=(pitch, 0, -14))
+    bk0 = fakie(merge(glide0, hips(0, 0.05, -0.26, 8)))
+    bk1 = fakie(merge(base, hips(0, 0.14, -0.42, -12), back(16, 6, -4, -4), arms((-50, -30, 0, -30), (-40, -26, 0, -34)), sitting(0.24, 0.20, -22)), 0.6)
+    bk2 = merge(base, hips(0, 0.24, -0.80, -16), back(20, 10, 4, 6), arms((26, 10, 0, -20), (28, 12, 0, -20)), sitting(0.44, 0.24, -34))
+    bk3 = merge(base, hips(0, 0.26, -0.82, -34), back(20, 12, 10, 10), arms((30, 0, 0, -26), (32, 4, 0, -26)), sitting(0.36, 0.40, -44))
+    sat = merge(base, hips(0, 0.24, -0.84, -14), back(22, 10, -4, -2), arms((44, 20, 0, -14), (46, 22, 0, -14)),
+                {"hand.L": (-50, 0, 0), "hand.R": (-50, 0, 0)}, sitting(0.36, 0.17, 0))
+    make_action(arm, "bail_back", [(0, bk0), (5, bk1), (10, bk2), (15, bk3), (27, sat), (44, sat)], flow=True)
+
+    # bail_grind: perde il rail alla propria sinistra. I pattini scappano a destra, il corpo cade di fianco parando con il braccio
+    # e finisce seduto sull'anca, con le gambe dalla parte del rail. Il fotogramma 9 è il contatto con terra (fallContact nel gioco)
+    def aside(x, z, roll, y=0.0):
+        return feet(x + 0.09, -0.16 + y, x - 0.09, 0.10 + y, lz=z, rz=z + 0.03, lrot=(0, roll, 4), rrot=(0, roll, -8))
+    gr0 = merge(crouch_pose(0), hips(0.05, 0.06, -0.32, 8, 10), arms((-30, -40, 0, -24), (-40, -50, 0, -30)), aside(0, 0.17, 0))
+    gr1 = merge(base, hips(0.12, 0.05, -0.34, 4, 24), back(10, 6, -4, -6), arms((-20, -20, 0, -20), (-50, -70, 0, -26)), aside(-0.06, 0.20, -20))
+    gr2 = merge(base, hips(0.22, 0.05, -0.54, 2, 40), {"spine": (12, -8, 0), "chest": (6, -6, 0), "neck": (-4, -6, 0), "head": (-4, -8, 0)},
+                arms((0, -10, 0, -20), (-50, -40, 0, -40)), aside(-0.12, 0.20, -34))
+    gr3 = merge(base, hips(0.32, 0.06, -0.82, 0, 46), {"spine": (14, -14, 0), "chest": (8, -12, 0), "neck": (-4, -8, 0), "head": (-4, -10, 0)},
+                arms((10, -24, 0, -26), (-40, 0, 0, -50)), {"hand.L": (-20, 0, 0)}, aside(-0.18, 0.13, -44))
+    fallen = merge(base, hips(0.30, 0.08, -0.85, -4, 26), {"spine": (22, -10, -4), "chest": (10, -8, -4), "neck": (-8, -2, 0), "head": (-8, -2, 0)},
+                   arms((20, -6, 0, -26), (-64, 2, -6, -34)), {"hand.L": (-40, 0, 0)}, aside(-0.12, 0.115, -30, -0.18))
+    slipping = [(0, gr0), (4, gr1), (9, gr2), (13, gr3), (26, fallen), (44, fallen)]
+    make_action(arm, "bail_grind", slipping, flow=True)
+    make_action(arm, "bail_grind_mirror", [(f, mirror_pose(p)) for f, p in slipping], flow=True)
+
+    # stesura prima di queste, da cui partono bail_side e i rialzi
     bb1 = merge(base, hips(0, 0.10, -0.30, -14), back(-6, -4, 10, 6), arms((-60, 0, 0, -30), (-50, 0, 0, -30)),
                 feet(0.12, -0.20, -0.12, -0.12, 8, -10, lz=0.22, rz=0.20, lrot=(-30, 0, 8), rrot=(-30, 0, -10)))
     bb2 = merge(base, hips(0, 0.22, -0.72, -6), back(18, 8, -10, -8), arms((40, 30, 10, -10), (40, 30, 10, -10)),
                 {"hand.L": (-50, 0, 0), "hand.R": (-50, 0, 0)},
                 feet(0.14, -0.52, -0.14, -0.46, 10, -10, lz=0.13, rz=0.13, lrot=(-40, 0, 10), rrot=(-40, 0, -10)))
     back_end = merge(bb2, hips(0, 0.24, -0.76, -10), back(24, 10, -14, -10))
-    make_action(arm, "bail_back", [(0, glide0), (6, bb1), (14, bb2), (22, back_end), (40, back_end)])
 
     # bail_side_left: i pattini scappano a destra, si cade sul fianco sinistro parando con il braccio
     bs1 = merge(base, hips(0.10, 0.02, -0.24, 4, 22, 0), back(4, 0, 0, -4), arms((-20, -60, 0, -20), (-60, 20, 0, -60)),
@@ -366,11 +402,9 @@ def build(arm, ns):
     make_action(arm, "bail_side_right", [(f, mirror_pose(p)) for f, p in
                                          [(0, glide0), (7, bs1), (15, bs2), (22, side_end), (40, side_end)]])
 
-    # bail_grind: scivola giù dal rail all'indietro, seduto a terra con le gambe ancora sopra il rail
-    bg1 = add(soul0, hips(-0.02, 0.14, -0.36, -10, 4, -6), arms((-60, -60, 0, -30), (-80, -40, 0, -30)))
+    # stesura prima della caduta dal grind, da cui parte getup_grind: seduto a terra con le gambe ancora sopra il rail
     grind_end = merge(bb2, hips(0, 0.30, -0.74, -8),
                       feet(0.18, -0.28, -0.18, -0.24, 0, -60, lz=0.34, rz=0.34, lrot=(-20, 0, 0), rrot=(-20, -20, -60)))
-    make_action(arm, "bail_grind", [(0, soul0), (6, bg1), (16, grind_end), (40, grind_end)])
 
     # bail_wall: urto contro un muro davanti: braccia a parare, testa girata, poi scivola giù in ginocchio
     bw1 = add(merge(glide0, hips(0, 0.10, -0.16, -6), back(-4, -4, 6, 8), arms((-84, 20, -20, -100), (-80, 20, -20, -96)),

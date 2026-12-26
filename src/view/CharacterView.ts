@@ -8,21 +8,35 @@ import type { Skater } from "../sim/skater/Skater";
 import type { GrindContact } from "../sim/skater/states/grinding";
 import type { Avatar } from "./avatar";
 import { Ragdoll } from "./ragdoll";
-import { ANIMATION_TUNING, chooseClips, ClipMixer, CLIPS, type ClipName, FROM_START, MIN_WEIGHT, type ObstacleSide, ONE_SHOT, RESTART_WEIGHT } from "./characterAnimation";
+import { ANIMATION_TUNING, chooseClips, type ClipTargets, ClipMixer, CLIPS, type ClipName, FROM_START, MIN_WEIGHT, type ObstacleSide, ONE_SHOT, RESTART_WEIGHT } from "./characterAnimation";
+import { groundUnderFall, turnDownhill } from "./fallStance";
 import { obstacleSide, restOnTube, stanceOnRail } from "./grindStance";
 
 const GRIND_LEAN = 0.35; // inclinazione sul grind con equilibrio al limite (rad)
 const SETTLE_TIME = 0.28; // in quanto tempo il corpo si gira e si sposta agganciando o lasciando una curva (s)
 const SETTLE_MAX = 0.8; // oltre questa distanza non è un aggancio ma una ripartenza da un altro punto (m)
+const FALL_TILT_TIME = 0.08; // in quanto tempo il corpo che cade segue la pendenza sotto di lui (s)
+const FALL_TURN_SPEED = 5; // quanto in fretta si gira verso la discesa cadendo dal coping (rad/s)
 const RAGDOLL_SPEED_KEPT = 0.8; // velocità conservata dal corpo che cade
 const RAGDOLL_TUMBLE = 0.5; // rotazione in avanti del corpo che cade, per m/s di velocità (rad/s)
 const RAGDOLL_TUMBLE_MAX = 4; // rotazione massima (rad/s)
+
+const MIN_FALL_SPEED = 0.2; // sotto questa velocità la marcia non ha un verso e il corpo resta girato com'è (m/s)
+const FROM_GRIND: ReadonlySet<ClipName> = new Set(["bail_grind", "bail_grind_mirror"]);
+
+/** Posizione e orientamento del corpo in una caduta animata; `starting` nel suo primo fotogramma. */
+interface FallPlace {
+  position: Vector3;
+  ahead: Vector3;
+  up: Vector3;
+  starting: boolean;
+}
 
 /**
  * Lo skater con il suo personaggio (Angelo, scripts/blender/build_angelo.py): orientato come il
  * controller, con le animazioni scelte dallo stato della simulazione e fuse con i pesi.
  * In curva il corpo resta dritto; sul grind resta nel verso di arrivo, avanti o fakie, e pende secondo l'equilibrio, con i pattini fermi
- * sull'ostacolo; cadendo diventa inerte.
+ * sull'ostacolo. Cadendo scivola appoggiato alla superficie sotto di lui; dopo un urto diventa inerte.
  */
 export class CharacterView implements GameModule {
   readonly name = "character-view";
@@ -38,6 +52,8 @@ export class CharacterView implements GameModule {
   private obstacle: ObstacleSide = "right";
   /** Quanto il corpo pende alla propria destra (rad). */
   private lean = 0;
+  /** La caduta animata in corso: verso del corpo, pendenza e rialzo sulla superficie, e se ha toccato terra. */
+  private falling: { ahead: Vector3; up: Vector3; lift: number; grounded: boolean } | null = null;
   /** Scarto dalla posizione e dall'orientamento giusti nel momento dell'aggancio o dell'uscita: si azzera in SETTLE_TIME. */
   private readonly settling = { time: Number.POSITIVE_INFINITY, shift: Vector3.Zero(), axis: Vector3.Up(), angle: 0 };
   /** Velocità dello skater all'ultimo fotogramma prima della caduta. */
@@ -64,6 +80,14 @@ export class CharacterView implements GameModule {
       // il ritorno aspetta la fine dell'impatto, così comincia dalla sua prima posa
       for (const clip of ["land_recover", "land_recover_fakie"] as const) this.restart(clip, -ANIMATION_TUNING.landImpact);
     });
+    events.on("skater:respawn", () => {
+      if (!this.falling) return;
+      this.falling = null;
+      this.mixer.reset("idle"); // si rialza altrove: la posa della caduta non lo segue
+      this.settling.time = Number.POSITIVE_INFINITY;
+      this.body.position.y = 0;
+      this.lean = 0;
+    });
   }
 
   private restart(clip: ClipName, from = 0): void {
@@ -82,7 +106,10 @@ export class CharacterView implements GameModule {
 
   render(dt: number): void {
     const s = this.skater;
-    if (s.state === "bailing") {
+    this.sinceLanding += dt;
+    // toccata terra o un rail il salto è finito: chi poi lascia un bordo non stacca di nuovo
+    this.sinceJump = s.state === "airborne" ? this.sinceJump + dt : Number.POSITIVE_INFINITY;
+    if (this.chooseClips().inert) {
       this.ragdoll ??= this.startRagdoll();
       this.ragdoll.sync();
       this.avatar.followJoints();
@@ -97,7 +124,7 @@ export class CharacterView implements GameModule {
     }
     this.lastVelocity.copyFrom(s.velocity);
     const grind = s.state === "grinding" ? s.grind : null;
-    this.placeRoot(grind, dt);
+    this.placeRoot(grind, dt, s.state === "bailing" ? this.fallPlace(dt) : null);
     this.body.rotation.z = 0;
     this.animate(dt);
     this.keepSkatesAboveGround(dt);
@@ -105,16 +132,16 @@ export class CharacterView implements GameModule {
   }
 
   /** Il personaggio sullo skater; anche nel grind chi arriva in fakie resta in fakie: girarsi sarebbe un altro trick. */
-  private placeRoot(grind: GrindContact | null, dt: number): void {
+  private placeRoot(grind: GrindContact | null, dt: number, fall: FallPlace | null): void {
     const s = this.skater;
     const { position, ahead } = grind
       ? stanceOnRail(grind.rail, grind.s, grind.speed >= 0 !== s.fakie ? 1 : -1)
-      : { position: s.feet, ahead: s.heading };
-    const right = Vector3.Cross(s.up, ahead).normalize();
+      : (fall ?? { position: s.feet, ahead: s.heading });
+    const right = Vector3.Cross(fall?.up ?? s.up, ahead).normalize();
     const rotation = Quaternion.RotationQuaternionFromAxis(right, Vector3.Cross(ahead, right).normalize(), ahead);
     if (grind && grind !== this.grind) this.obstacle = obstacleSide(s.world, s.feet, right, s.up);
     if (grind) position.addInPlace(restOnTube(grind.rail, right, s.up, this.obstacle));
-    if (grind !== this.grind) {
+    if (grind !== this.grind || fall?.starting) {
       this.startSettling(position, rotation, dt);
       this.grind = grind;
     }
@@ -124,6 +151,32 @@ export class CharacterView implements GameModule {
     const left = 1 - u * u * (3 - 2 * u);
     this.root.position.copyFrom(position).addInPlace(shift.scale(left));
     Quaternion.RotationAxis(axis, angle * left).multiplyToRef(rotation, this.root.rotationQuaternion!);
+  }
+
+  /**
+   * Dove e come sta il corpo in una caduta animata: girato verso la marcia (in fakie le dà le spalle), o lungo la curva se
+   * cade dal grind, e inclinato come la superficie su cui scivola.
+   */
+  private fallPlace(dt: number): FallPlace {
+    const s = this.skater;
+    const starting = this.falling === null;
+    if (!this.falling) {
+      const travel = new Vector3(s.velocity.x, 0, s.velocity.z);
+      const alongTravel = s.fall?.cause !== "balance" && travel.length() > MIN_FALL_SPEED;
+      const ahead = alongTravel ? travel.normalize().scale(s.fakie ? -1 : 1) : s.heading.clone();
+      this.falling = { ahead, up: s.up.clone(), lift: 0, grounded: false };
+    }
+    const f = this.falling;
+    const radius = s.tuning.collision.wheelRadius;
+    const ground = groundUnderFall(s.world, s.position.subtract(f.up.scale(radius)), f.ahead, f.up);
+    const blend = starting && ground ? 1 : 1 - Math.exp(-dt / FALL_TILT_TIME);
+    f.grounded = ground !== null;
+    f.up = Vector3.Lerp(f.up, ground?.normal ?? Vector3.Up(), blend).normalize();
+    const lift = ground?.lift ?? 0;
+    f.lift += (lift - f.lift) * (lift > f.lift ? Math.min(1, 3 * blend) : blend); // si alza in fretta, prima che i pattini affondino
+    if (ground && s.fall?.cause === "balance") f.ahead = turnDownhill(f.ahead, f.up, FALL_TURN_SPEED * dt);
+    const right = Vector3.Cross(f.up, f.ahead).normalize();
+    return { position: s.position.add(f.up.scale(f.lift - radius)), ahead: Vector3.Cross(right, f.up), up: f.up, starting };
   }
 
   /** La simulazione aggancia e lascia la curva in un istante: il corpo parte da dov'era e ci arriva piano. */
@@ -153,15 +206,13 @@ export class CharacterView implements GameModule {
     const lift = this.body.position.y;
     this.body.position.y = 0;
     if (s.state === "rolling") this.body.position.y = Math.max(0, -this.avatar.skateHeight(s.feet, s.up));
+    else if (this.falling?.grounded) this.body.position.y = Math.max(0, -this.avatar.skateHeight(this.root.position, this.falling.up));
     else this.body.position.y = lift * Math.exp(-dt / ANIMATION_TUNING.fade); // staccandosi da terra torna a zero piano
   }
 
-  private animate(dt: number): void {
+  private chooseClips(): ClipTargets {
     const s = this.skater;
-    this.sinceLanding += dt;
-    // toccata terra o un rail il salto è finito: chi poi lascia un bordo non stacca di nuovo
-    this.sinceJump = s.state === "airborne" ? this.sinceJump + dt : Number.POSITIVE_INFINITY;
-    const targets = chooseClips({
+    return chooseClips({
       state: s.state,
       fakie: s.fakie,
       speed: s.speed,
@@ -171,7 +222,12 @@ export class CharacterView implements GameModule {
       sinceJump: this.sinceJump,
       sinceLanding: this.sinceLanding,
       obstacle: this.obstacle,
+      fall: s.fall,
     });
+  }
+
+  private animate(dt: number): void {
+    const targets = this.chooseClips();
     for (const clip of FROM_START) {
       if (targets.weights[clip] && this.mixer.weights[clip] < RESTART_WEIGHT) this.times[clip] = 0;
     }
@@ -181,7 +237,8 @@ export class CharacterView implements GameModule {
       const weight = this.mixer.weights[clip];
       const duration = this.avatar.duration(clip);
       if (duration <= 0) continue;
-      const t = this.times[clip] + dt * (targets.speeds[clip] ?? 1);
+      let t = this.times[clip] + dt * (targets.speeds[clip] ?? 1);
+      if (FROM_GRIND.has(clip) && this.falling && !this.falling.grounded) t = Math.min(t, ANIMATION_TUNING.fallContact); // finché scende
       this.times[clip] = ONE_SHOT.has(clip) ? Math.min(t, duration) : t % duration;
       if (weight > MIN_WEIGHT) entries.push({ name: clip, weight, time: Math.max(0, this.times[clip]) });
     }

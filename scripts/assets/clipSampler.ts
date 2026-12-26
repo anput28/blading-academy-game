@@ -12,6 +12,8 @@ export interface Frame {
   gaze(): Vec3;
   /** Il punto più basso di un pattino (m). */
   skate(side: Side): Vec3;
+  /** Quota del punto più basso di tutto il corpo, vestiti compresi (m). */
+  lowest(): number;
   /** Punti fitti su tutta la superficie di un pattino, per misurare quanto dista da un ostacolo (m). */
   skateSurface(side: Side): Vec3[];
 }
@@ -26,6 +28,7 @@ export function framesOf(doc: Document, clip: string): Frame[] {
   const head = joints.findIndex((joint) => joint.getName() === "head");
   const headInverse: number[] = doc.getRoot().listSkins()[0].getInverseBindMatrices()!.getElement(head, []);
   const skates = { l: skatePoints(doc, "l"), r: skatePoints(doc, "r") };
+  const body = bodyVertices(doc);
   const surfaces: Partial<Record<Side, Vec3[]>> = {};
   return Array.from({ length: count }, (_, i) => {
     for (const channel of channels) {
@@ -48,6 +51,12 @@ export function framesOf(doc: Document, clip: string): Frame[] {
         const matrix = matrices.get(`foot_${side}`)!;
         return skates[side].map((p) => transform(matrix, p)).reduce((low, p) => (p[1] < low[1] ? p : low));
       },
+      lowest: () => {
+        const heights = joints.map((joint, j) => heightRow(matrices.get(joint.getName())!, body.inverses[j]));
+        const height = ({ point: [x, y, z], influences }: BodyVertex) =>
+          influences.reduce((sum, [j, weight]) => sum + weight * (heights[j][0] * x + heights[j][1] * y + heights[j][2] * z + heights[j][3]), 0);
+        return body.vertices.reduce((low, vertex) => Math.min(low, height(vertex)), Number.POSITIVE_INFINITY);
+      },
       skateSurface: (side) => {
         const matrix = matrices.get(`foot_${side}`)!;
         return (surfaces[side] ??= skateSurfacePoints(doc, side)).map((p) => transform(matrix, p));
@@ -68,6 +77,33 @@ export function shoulderTwist(frame: Frame): number {
 export function gazeAngles(frame: Frame): { turn: number; up: number } {
   const [x, y, z] = frame.gaze();
   return { turn: (Math.atan2(x, z) * 180) / Math.PI, up: (Math.asin(y / Math.hypot(x, y, z)) * 180) / Math.PI };
+}
+
+interface BodyVertex {
+  point: Vec3;
+  /** Le ossa che lo muovono, con il loro peso. */
+  influences: [joint: number, weight: number][];
+}
+
+/** Tutti i vertici della mesh a riposo e, per ogni osso, la matrice che li porta nel suo spazio. */
+function bodyVertices(doc: Document): { vertices: BodyVertex[]; inverses: number[][] } {
+  const skin = doc.getRoot().listSkins()[0];
+  const inverses = skin.listJoints().map((_, j) => skin.getInverseBindMatrices()!.getElement<number[]>(j, []));
+  const vertices = doc.getRoot().listMeshes().flatMap((mesh) => mesh.listPrimitives()).flatMap((primitive) => {
+    const [position, joints, weights] = ["POSITION", "JOINTS_0", "WEIGHTS_0"].map((name) => primitive.getAttribute(name)!);
+    return Array.from({ length: position.getCount() }, (_, i): BodyVertex => {
+      const share = weights.getElement<number[]>(i, []);
+      const total = share.reduce((a, b) => a + b, 0);
+      const influences = joints.getElement<number[]>(i, []).map((joint, k): [number, number] => [joint, share[k] / total]);
+      return { point: position.getElement<number[]>(i, []) as Vec3, influences: influences.filter(([, weight]) => weight > 0) };
+    });
+  });
+  return { vertices, inverses };
+}
+
+/** La riga della quota (Y) nel prodotto di due matrici 4×4 per colonne: prima b, poi a. */
+function heightRow(a: readonly number[], b: readonly number[]): number[] {
+  return [0, 1, 2, 3].map((column) => [0, 1, 2, 3].reduce((sum, k) => sum + a[1 + 4 * k] * b[4 * column + k], 0));
 }
 
 /** I vertici del pattino, nello spazio dell'osso del piede a cui sono fissati. */

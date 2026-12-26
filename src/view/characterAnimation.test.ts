@@ -11,6 +11,7 @@ const base: SkaterSnapshot = {
   sinceJump: Number.POSITIVE_INFINITY,
   sinceLanding: Number.POSITIVE_INFINITY,
   obstacle: "right",
+  fall: null,
 };
 
 describe("animazioni del personaggio", () => {
@@ -47,7 +48,6 @@ describe("animazioni del personaggio", () => {
     expect(chooseClips({ ...base, state: "grinding", obstacle: "left" }).weights).toEqual({ soul_mirror: 1 });
     expect(chooseClips({ ...base, state: "grinding", fakie: true }).weights).toEqual({ soul_fakie: 1 });
     expect(chooseClips({ ...base, state: "grinding", fakie: true, obstacle: "left" }).weights).toEqual({ soul_mirror_fakie: 1 });
-    expect(chooseClips({ ...base, state: "bailing" }).weights).toEqual({});
     expect(chooseClips({ ...base, speed: 4, sinceLanding: 0.1 }).weights).toEqual({ land_impact: 1 });
     expect(chooseClips({ ...base, speed: 4, sinceLanding: 0.3 }).weights).toEqual({ land_recover: 1 });
   });
@@ -71,6 +71,37 @@ describe("animazioni del personaggio", () => {
     const landed = { ...base, speed: 4, fakie: true };
     expect(chooseClips({ ...landed, sinceLanding: 0.1 }).weights).toEqual({ land_impact_fakie: 1 });
     expect(chooseClips({ ...landed, sinceLanding: 0.3 }).weights).toEqual({ land_recover_fakie: 1 });
+  });
+
+  it("il corpo diventa inerte solo dopo un urto contro un ostacolo", () => {
+    for (const fakie of [false, true]) {
+      const falling = { ...base, state: "bailing", fakie } as const;
+      expect(chooseClips({ ...falling, fall: { cause: "wall" } })).toMatchObject({ inert: true, weights: {} });
+      for (const fall of [{ cause: "landing" }, { cause: "balance", side: "left" }, { cause: "balance", side: "right" }] as const) {
+        const { inert, weights } = chooseClips({ ...falling, fall });
+        expect(inert).toBe(false);
+        expect(Object.values(weights)).toEqual([1]);
+      }
+      for (const state of ["rolling", "airborne", "grinding"] as const) {
+        expect(chooseClips({ ...base, state, fakie, fall: { cause: "wall" } }).inert).toBe(false); // l'urto di prima è passato
+      }
+    }
+  });
+
+  it("dopo un atterraggio sbagliato scivola sulle ginocchia, o in fakie cade sul sedere", () => {
+    const missed = { ...base, state: "bailing", fall: { cause: "landing" } } as const;
+    expect(chooseClips(missed).weights).toEqual({ bail_knees: 1 });
+    expect(chooseClips({ ...missed, fakie: true }).weights).toEqual({ bail_back: 1 });
+  });
+
+  // il lato è rispetto alla marcia: in fakie la destra della marcia è la sinistra del corpo
+  it.each([
+    { side: "left", fakie: false, clip: "bail_grind" },
+    { side: "right", fakie: false, clip: "bail_grind_mirror" },
+    { side: "right", fakie: true, clip: "bail_grind" },
+    { side: "left", fakie: true, clip: "bail_grind_mirror" },
+  ] as const)("perso l'equilibrio a $side (fakie: $fakie) scivola giù dal rail da quel lato", ({ side, fakie, clip }) => {
+    expect(chooseClips({ ...base, state: "bailing", fakie, fall: { cause: "balance", side } }).weights).toEqual({ [clip]: 1 });
   });
 
   it("caricando un altro salto appena atterrato, i pesi hanno sempre somma 1", () => {

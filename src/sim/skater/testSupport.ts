@@ -40,6 +40,19 @@ export class TestWorld implements CollisionWorld {
   }
 }
 
+/** Mondo di prova: un solo piano inclinato che passa per l'origine. */
+export class SlopeWorld implements CollisionWorld {
+  constructor(private readonly normal: Vector3) {}
+
+  castSphere(from: Vector3, to: Vector3, radius: number): SphereHit | null {
+    const [start, end] = [from, to].map((p) => Vector3.Dot(p, this.normal) - radius);
+    if (start < -1e-6 || end >= 0) return null;
+    const fraction = Math.max(0, start / (start - end));
+    const center = Vector3.Lerp(from, to, fraction);
+    return { center, point: center.subtract(this.normal.scale(radius)), normal: this.normal.clone(), fraction };
+  }
+}
+
 export function frame(move: { x?: number; y?: number } = {}, buttons: Partial<Record<ButtonAction, "down" | "pressed" | "released">> = {}): InputFrame {
   const state = Object.fromEntries(
     BUTTON_ACTIONS.map((a) => {

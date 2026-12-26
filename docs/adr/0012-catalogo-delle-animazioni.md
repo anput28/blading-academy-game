@@ -84,7 +84,7 @@ Per lo sbilanciamento del Soul (punto 14 di Angelo) basta **una sola animazione 
 | 36 | `bail_knees` | una volta | In avanti, scivolando sulle ginocchiere (il modo vero di cadere in rampa). | **direzione della caduta** |
 | 37 | `bail_back` | una volta | Indietro, sul sedere. | **direzione della caduta** |
 | 38 | `bail_side_left`, `bail_side_right` | una volta | Di lato. | **direzione della caduta** |
-| 39 | `bail_grind` | una volta | Scivola giù dal rail. | caduta dal grind |
+| 39 | `bail_grind`, `bail_grind_mirror` | una volta | Scivola giù dal rail, dal lato in cui pendeva. | caduta dal grind |
 | 40 | `bail_wall` | una volta | Contro un muro. | caduta contro un muro |
 | 41 | `getup_*` | una volta | Un rialzo per ogni caduta, che parte dalla posizione in cui si è finiti. | dopo la caduta |
 

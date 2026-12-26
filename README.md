@@ -90,13 +90,13 @@ Con `npm run dev` acceso in un altro terminale:
 ```bash
 npm run scatti -- foto <cartella>         # le inquadrature fisse del gioco, sempre uguali a ogni esecuzione
 npm run scatti -- personaggio <cartella>  # il personaggio da vicino: mezzo busto, polsiere, pattini e pose; le 6 pose estreme anche in foglio-pose.jpg
-npm run scatti -- animazioni <cartella>   # ogni animazione in una sequenza di immagini, passaggi compresi: un foglio per animazione
+npm run scatti -- animazioni <cartella>   # ogni animazione in una sequenza di immagini, passaggi compresi: un foglio per animazione; per le cadute anche quanto il corpo affonda o galleggia
 npm run scatti -- grind <cartella>        # un foglio per grind (foglio-soul.jpg): la posa da più lati e l'inclinazione, su ledge e rail del park di prova
 npm run scatti -- fps <cartella>          # fps in 1920×1080 a 60 Hz: è la misura da riportare nei ticket
 npm run scatti -- fps-libero <cartella>   # senza limite di fotogrammi: quanto margine resta
 ```
 
-- **Opzioni:** `--luogo test-park` (`grind` usa sempre il park di prova), `--personaggio capsula`, `--solo <nome>` (solo gli scatti del personaggio o le animazioni che cominciano così, per esempio `sole` o `spinta`, o i grind), `--indirizzo <url>` (di base `http://localhost:5173`).
+- **Opzioni:** `--luogo test-park` (`grind` usa sempre il park di prova; `animazioni` lì fa solo le cadute dal rail), `--personaggio capsula`, `--solo <nome>` (solo gli scatti del personaggio o le animazioni che cominciano così, per esempio `sole` o `spinta`, o i grind), `--indirizzo <url>` (di base `http://localhost:5173`).
 - **Chrome:** lo strumento ne avvia uno suo, senza finestra. Se non è nella cartella solita di Windows, il percorso va nella variabile `CHROME`.
 - **Fps:** durante la misura il computer non deve fare altro. Lo strumento chiede la scheda grafica integrata; quella usata è scritta nel risultato (`gpu`).
 - **`persi`:** fotogrammi durati più di 25 ms; `primi_persi` dice quando.

@@ -22,6 +22,7 @@ La fase 2 del primo traguardo deve rendere convincente la pattinata (spinta, cur
 L'atterraggio non è uno stato a sé: al contatto si controllano inclinazione e direzione.
 
 - **Corpo troppo inclinato** rispetto alla superficie: caduta (`bailing`).
+- **Urto in volo:** una parete quasi verticale presa forte conta come urto contro un ostacolo, non come atterraggio (ticket #11). Fa eccezione chi ci ricade già inclinato come la parete, per esempio tornando sul quarter: è un atterraggio, giusto o sbagliato.
 - **Pattini allineati alla marcia** entro una tolleranza, in avanti o in fakie: atterraggio pulito, si conserva la velocità.
 - **Pattini ruotati oltre la tolleranza:** le ruote non scorrono di lato, quindi si conserva solo la velocità nella direzione dei pattini e si atterra nel verso più vicino. Se la velocità di traverso da assorbire supera una soglia, si cade: piano e di traverso ci si salva, veloce no.
 

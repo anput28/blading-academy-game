@@ -109,7 +109,7 @@ function launchesOffEdge(s: Skater, newNormal: Vector3): boolean {
 export function hitWall(s: Skater, hit: SphereHit): boolean {
   const into = -Vector3.Dot(s.velocity, hit.normal);
   if (into > s.tuning.bail.wallBailSpeed) {
-    s.bail("wall");
+    s.bail({ cause: "wall" });
     return true;
   }
   if (into > 0) s.velocity.addInPlace(hit.normal.scale(into));

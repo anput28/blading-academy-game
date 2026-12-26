@@ -1,3 +1,4 @@
+import type { Fall } from "../sim/skater/events";
 import type { SkaterDrive } from "../sim/skater/Skater";
 import type { SkaterStateName } from "../sim/skater/states/types";
 
@@ -5,8 +6,8 @@ import type { SkaterStateName } from "../sim/skater/states/types";
  * Le animazioni del personaggio che il gioco usa già. Il catalogo intero è nell'ADR 0012 e la prima
  * stesura in scripts/blender/nico_pose.py; le altre voci aspettano i comportamenti nuovi della
  * simulazione. `npm run assets` rifiuta un personaggio a cui ne manca una.
- * Tutte sul posto: lo spostamento lo dà la simulazione. Nelle cadute il corpo è un ragdoll
- * (ragdoll.ts), senza animazione.
+ * Tutte sul posto: lo spostamento lo dà la simulazione. Dopo un urto contro un ostacolo il corpo è
+ * un ragdoll (ragdoll.ts), senza animazione; le altre cadute sono animate.
  */
 export const CLIPS = [
   "idle",
@@ -31,6 +32,10 @@ export const CLIPS = [
   "soul_fakie",
   "soul_mirror",
   "soul_mirror_fakie",
+  "bail_knees",
+  "bail_back",
+  "bail_grind",
+  "bail_grind_mirror",
 ] as const;
 export type ClipName = (typeof CLIPS)[number];
 
@@ -42,6 +47,10 @@ export const ONE_SHOT: ReadonlySet<ClipName> = new Set([
   "land_impact_fakie",
   "land_recover",
   "land_recover_fakie",
+  "bail_knees",
+  "bail_back",
+  "bail_grind",
+  "bail_grind_mirror",
 ]);
 
 /** Sotto questo peso un'animazione non si vede. */
@@ -52,7 +61,7 @@ export const MIN_WEIGHT = 1e-3;
  * subito, mentre si vede ancora (sopra RESTART_WEIGHT), continua da dov'era: ripartire darebbe uno scatto.
  */
 export const RESTART_WEIGHT = 0.02;
-export const FROM_START: ReadonlySet<ClipName> = new Set(["push", "push_fakie"]);
+export const FROM_START: ReadonlySet<ClipName> = new Set(["push", "push_fakie", "bail_knees", "bail_back", "bail_grind", "bail_grind_mirror"]);
 
 /** Quello che serve per scegliere le animazioni: letto dalla simulazione. */
 export interface SkaterSnapshot {
@@ -69,6 +78,8 @@ export interface SkaterSnapshot {
   sinceLanding: number;
   /** Nel grind: da che parte del corpo sta l'ostacolo. */
   obstacle: ObstacleSide;
+  /** Com'è cominciata l'ultima caduta: conta solo mentre cade. */
+  fall: Fall | null;
 }
 
 /** Da che parte del corpo sta l'ostacolo (in fakie è il contrario che dalla marcia); un rail stretto non ha un lato e vale come a destra. */
@@ -81,6 +92,8 @@ export const ANIMATION_TUNING = {
   takeoffFade: 0.1,
   /** Lo stesso all'atterraggio: l'impatto si deve vedere subito (s). */
   landFade: 0.08,
+  /** Lo stesso cominciando una caduta (s). */
+  fallFade: 0.14,
   /** Sotto questa velocità sta fermo (m/s). */
   idleSpeed: 0.5,
   /** Velocità della spinta a bassa e ad alta velocità. */
@@ -90,6 +103,8 @@ export const ANIMATION_TUNING = {
   takeoff: 0.28,
   /** Durata dell'impatto all'atterraggio, poi il ritorno alla posa (s). */
   landImpact: 0.15,
+  /** Cadendo dal grind, il momento dell'animazione in cui tocca terra: finché è in aria si ferma lì (s). */
+  fallContact: 0.3,
   /** Quanto dura l'atterraggio in tutto prima di sfumare (s). */
   landHold: 0.5,
 };
@@ -99,6 +114,8 @@ export interface ClipTargets {
   speeds: Partial<Record<ClipName, number>>;
   /** Tempo di sfumatura con cui arrivarci (s). */
   fade: number;
+  /** Il corpo è inerte e nessuna animazione lo muove: solo dopo un urto contro un ostacolo. */
+  inert: boolean;
 }
 
 /** Le animazioni che hanno anche la versione in fakie. */
@@ -108,16 +125,26 @@ function inStance(clip: StanceClip, fakie: boolean): ClipName {
   return fakie ? `${clip}_fakie` : clip;
 }
 
-/** Sceglie le animazioni e i loro pesi (somma 1) dallo stato dello skater. */
+/** La caduta animata: nel grind dal lato in cui pendeva, altrimenti secondo il verso di marcia. */
+function fallClip(fall: Fall | null, fakie: boolean): ClipName {
+  if (fall?.cause !== "balance") return fakie ? "bail_back" : "bail_knees";
+  // `bail_grind` cade alla sinistra del corpo, che in fakie è la destra della marcia
+  return (fall.side === "left") !== fakie ? "bail_grind" : "bail_grind_mirror";
+}
+
+/** Sceglie le animazioni e i loro pesi dallo stato dello skater: somma 1, o nessuna se il corpo è inerte. */
 export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTargets {
-  if (s.state === "bailing") return { weights: {}, speeds: {}, fade: t.fade };
+  if (s.state === "bailing") {
+    if (s.fall?.cause === "wall") return { weights: {}, speeds: {}, fade: t.fade, inert: true };
+    return { weights: { [fallClip(s.fall, s.fakie)]: 1 }, speeds: {}, fade: t.fallFade, inert: false };
+  }
   if (s.state === "airborne") {
     const takingOff = s.sinceJump < t.takeoff;
     const clip = inStance(takingOff ? "jump_takeoff" : "air", s.fakie);
-    return { weights: { [clip]: 1 }, speeds: {}, fade: takingOff ? t.takeoffFade : t.fade };
+    return { weights: { [clip]: 1 }, speeds: {}, fade: takingOff ? t.takeoffFade : t.fade, inert: false };
   }
   // la soul plate è sul lato esterno del pattino: si appoggia il piede dalla parte dell'ostacolo. Chi arriva in fakie ci resta
-  if (s.state === "grinding") return { weights: { [inStance(s.obstacle === "left" ? "soul_mirror" : "soul", s.fakie)]: 1 }, speeds: {}, fade: t.fade };
+  if (s.state === "grinding") return { weights: { [inStance(s.obstacle === "left" ? "soul_mirror" : "soul", s.fakie)]: 1 }, speeds: {}, fade: t.fade, inert: false };
 
   const weights: Partial<Record<ClipName, number>> = {};
   const speeds: Partial<Record<ClipName, number>> = {};
@@ -152,7 +179,7 @@ export function chooseClips(s: SkaterSnapshot, t = ANIMATION_TUNING): ClipTarget
     for (const k of Object.keys(weights) as ClipName[]) weights[k]! *= 1 - crouch;
     weights[inStance("jump_charge", s.fakie)] = crouch;
   }
-  return { weights, speeds, fade: s.sinceLanding < t.landHold ? t.landFade : t.fade };
+  return { weights, speeds, fade: s.sinceLanding < t.landHold ? t.landFade : t.fade, inert: false };
 }
 
 /** Una posa che si sta lasciando: l'animazione è già ripartita, ma quella vecchia resta ferma qui e sfuma. */
@@ -201,6 +228,12 @@ export class ClipMixer {
   restart(clip: ClipName, time: number): void {
     if (this.weights[clip] > MIN_WEIGHT) this.leaving.push({ clip, time, weight: this.weights[clip], average: this.average[clip] });
     this.weights[clip] = this.average[clip] = 0;
+  }
+
+  /** Tutto il peso a un'animazione, senza sfumare: il personaggio ricomincia da un altro punto. */
+  reset(clip: ClipName): void {
+    this.leaving = [];
+    for (const c of CLIPS) this.weights[c] = this.average[c] = c === clip ? 1 : 0;
   }
 
   get dominant(): ClipName {
